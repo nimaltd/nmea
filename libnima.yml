@@ -1,0 +1,61 @@
+# Read by libNIMA. See https://github.com/nimaltd/libNIMA
+#
+# The version is written here only. libNIMA makes src/nmea_version.h from it on
+# every install. The copy in the repository is for those who use the code without
+# libNIMA, and --lint says when the two differ.
+
+name: nmea
+version: 3.0.0
+version_header: src/nmea_version.h
+description: NMEA 0183 receiver for GPS, compass and echo sounder, on any UART by DMA and the idle line interrupt, on the STM32 HAL
+repository: https://github.com/nimaltd/nmea
+license: Apache-2.0
+
+# The projects it is installed into: STM32, made by CubeMX.
+platform: stm32
+
+# What this library is.
+# kind:     driver, middleware, rtos, protocol, filesystem, utility, bsp
+# category: sensor, storage, display, communication, wireless, rtos, timing,
+#           power, input, math, system
+kind: protocol
+category: communication
+
+# Capabilities this library gives other libraries. An RTOS would say [rtos].
+provides: []
+
+# What the project has to offer before this library works.
+requires:
+  libnima: 1.5.0       # the oldest libNIMA that reads this file
+  libraries: []        # nmea never waits, so it needs no osal
+  peripherals:
+    - type: uart
+      count: 1
+      note: Asynchronous at the sender's baud rate, a DMA on its receive, Circular best, and its global interrupt enabled
+    - type: dma
+      count: 1
+      note: the UART's receive, peripheral to memory, byte wide, Circular best, its interrupt enabled
+
+stm32:
+  requires:
+    hal: true                     # HAL UART with HAL_UARTEx_ReceiveToIdle_DMA()
+    cmsis: false
+    rtos: optional                # with or without one, nmea never waits
+    hal_modules: [uart, dma]      # must be enabled in stm32xxxx_hal_conf.h
+    c_standard: c11
+
+# Every file keeps the path it has here, so src/ lands in the user's project
+# just as it sits.
+
+# There is no configuration file: nmea has no settings.
+headers:
+  - src/nmea.h
+sources:
+  - src/nmea.c
+
+# Copied as they are, alongside the code.
+extras:
+  - LICENSE.md
+  - NOTICE
+  - README.md
+  - CHANGELOG.md
