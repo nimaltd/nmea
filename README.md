@@ -79,7 +79,7 @@ Run the same command again. Every file is replaced, and your settings in `nmea_c
 By default you get the newest code on `main`. To hold a project on one version, add `--ref` with a commit:
 
 ```bash
-libnima nimaltd/nmea --ref 27344aa
+libnima nimaltd/nmea --ref 0a8ea99
 ```
 
 ### Or copy the files in by hand
