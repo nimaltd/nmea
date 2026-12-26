@@ -27,6 +27,9 @@ under "Coming from version 2".
 - **`nmea_config.h` says what to read.** Eight settings, one for each group of
   sentences. A group that is off takes no flash and no RAM. The FreeRTOS setting
   is gone, since nothing needs it.
+- **What the handle holds is in groups**: the values and the two counts in `data`, the
+  satellites in `sky`, so `gps.sky.in_view`, and what the library keeps for itself in
+  `priv`.
 - The licence is Apache 2.0.
 
 ### Fixed

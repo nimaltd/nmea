@@ -190,6 +190,8 @@ typedef struct
 typedef struct
 {
     uint32_t    valid;              /**< NMEA_ bits of the values that hold one.          */
+    uint32_t    sentences;          /**< Sentences with a good checksum, of any kind.     */
+    uint32_t    errors;             /**< Sentences, and values in them, dropped.          */
 
 #if NMEA_USE_GNSS
     uint8_t     hour;               /**< UTC, 0 to 23.                                    */
@@ -263,31 +265,57 @@ typedef struct
 
 } nmea_data_t;
 
+#if NMEA_USE_SATELLITES
+
+/*****************************************************************************************************/
+/**
+ * @brief The satellites in view.
+ */
+typedef struct
+{
+    uint8_t          in_view;                   /**< Satellites in view.     */
+    nmea_satellite_t view[NMEA_SATELLITES_MAX]; /**< The satellites in view. */
+
+} nmea_sky_t;
+
+#endif
+
+/*****************************************************************************************************/
+/**
+ * @brief What the library keeps for itself. Not yours to read or to change.
+ */
+typedef struct
+{
+    UART_HandleTypeDef *huart;              /**< The UART, NULL until nmea_init() works.        */
+    uint8_t            *memory;             /**< The buffer the DMA writes round and round.     */
+    uint16_t           size;                /**< Its size in bytes.                             */
+    __IO uint16_t      head;                /**< Where the DMA has written to, from nmea_irq(). */
+    uint16_t           tail;                /**< The next byte nmea_read() reads.               */
+    uint16_t           start;               /**< Where the reception under way began.           */
+    uint8_t            length;              /**< Characters in line, 0 between sentences.       */
+    char               line[NMEA_LINE_MAX]; /**< The sentence coming in.                        */
+    uint32_t           fresh;               /**< NMEA_ bits of the sentences being read.        */
+
+#if NMEA_USE_SATELLITES
+    uint8_t            fields;              /**< Fields in the sentence being read.             */
+    uint8_t            next;                /**< The GSV to come next, 0 until a first one.     */
+#endif
+
+} nmea_priv_t;
+
 /*****************************************************************************************************/
 /**
  * @brief One receiver. Declare one per UART and hand it to nmea_init().
  */
 typedef struct
 {
-    UART_HandleTypeDef *huart;              /**< The UART, NULL until nmea_init() works.          */
-    uint8_t            *memory;             /**< The buffer the DMA writes round and round.       */
-    uint16_t           size;                /**< Its size in bytes.                               */
-    __IO uint16_t      head;                /**< Where the DMA has written to, from nmea_irq().   */
-    uint16_t           tail;                /**< The next byte nmea_read() reads.                 */
-    uint16_t           start;               /**< Where the reception under way began.             */
-    uint8_t            length;              /**< Characters in line, 0 between sentences.         */
-    char               line[NMEA_LINE_MAX]; /**< The sentence coming in.                          */
-    uint32_t           fresh;               /**< NMEA_ bits of the sentences being read.          */
-    uint32_t           sentences;           /**< Sentences with a good checksum, of any kind.     */
-    uint32_t           errors;              /**< Sentences, and values in them, dropped.          */
-    nmea_data_t        data;                /**< The values, as the sentences left them.          */
+    nmea_data_t data; /**< The values, as the sentences left them. */
 
 #if NMEA_USE_SATELLITES
-    uint8_t            fields;              /**< Fields in the sentence being read.               */
-    uint8_t            next;                /**< The GSV to come next, 0 until a first one.       */
-    uint8_t            in_view;             /**< Satellites in view.                              */
-    nmea_satellite_t   view[NMEA_SATELLITES_MAX]; /**< The satellites in view.                    */
+    nmea_sky_t  sky;  /**< The satellites in view.                 */
 #endif
+
+    nmea_priv_t priv; /**< The library's own.                      */
 
 } nmea_t;
 

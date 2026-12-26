@@ -335,16 +335,16 @@ static void test_init_starts_the_dma(void)
     TEST_ASSERT_EQUAL_UINT16(sizeof(memory), dma_size);
     TEST_ASSERT_EQUAL_UINT32(HAL_UART_STATE_BUSY_RX, huart.RxState);
 
-    TEST_ASSERT_EQUAL_PTR(&huart, gps.huart);
-    TEST_ASSERT_EQUAL_PTR(memory, gps.memory);
-    TEST_ASSERT_EQUAL_UINT16(sizeof(memory), gps.size);
-    TEST_ASSERT_EQUAL_UINT16(0U, gps.head);
-    TEST_ASSERT_EQUAL_UINT16(0U, gps.tail);
-    TEST_ASSERT_EQUAL_UINT16(0U, gps.start);
-    TEST_ASSERT_EQUAL_UINT8(0U, gps.length);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.fresh);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.sentences);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
+    TEST_ASSERT_EQUAL_PTR(&huart, gps.priv.huart);
+    TEST_ASSERT_EQUAL_PTR(memory, gps.priv.memory);
+    TEST_ASSERT_EQUAL_UINT16(sizeof(memory), gps.priv.size);
+    TEST_ASSERT_EQUAL_UINT16(0U, gps.priv.head);
+    TEST_ASSERT_EQUAL_UINT16(0U, gps.priv.tail);
+    TEST_ASSERT_EQUAL_UINT16(0U, gps.priv.start);
+    TEST_ASSERT_EQUAL_UINT8(0U, gps.priv.length);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.priv.fresh);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.sentences);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
     TEST_ASSERT_EQUAL_UINT32(0U, gps.data.valid);
     TEST_ASSERT_EQUAL_INT32(0, gps.data.latitude);
     TEST_ASSERT_EQUAL_UINT8(0U, gps.data.hour);
@@ -363,10 +363,10 @@ static void test_init_starts_the_dma(void)
  */
 static void test_init_refuses_what_cannot_work(void)
 {
-    gps.huart = &huart;
+    gps.priv.huart = &huart;
     TEST_ASSERT_EQUAL(NMEA_ERR_INVALID,
                       nmea_init(&gps, &huart, memory, (uint16_t)(NMEA_SIZE_MIN - 1U)));
-    TEST_ASSERT_NULL(gps.huart);
+    TEST_ASSERT_NULL(gps.priv.huart);
     TEST_ASSERT_EQUAL_UINT32(0U, starts);
     TEST_ASSERT_EQUAL_UINT32(0U, aborts);
 
@@ -374,11 +374,11 @@ static void test_init_refuses_what_cannot_work(void)
     receive("$GPHDT,1.0,T*00\r\n");
     memcpy(memory, "$GPHDT", 6U);
     nmea_irq(&gps, 5U);
-    TEST_ASSERT_EQUAL_UINT16(0U, gps.head);
+    TEST_ASSERT_EQUAL_UINT16(0U, gps.priv.head);
     memset(&data, 0xA5, sizeof(data));
     TEST_ASSERT_EQUAL_UINT32(0U, nmea_read(&gps, &data));
-    TEST_ASSERT_EQUAL_UINT8(0U, gps.length);
-    TEST_ASSERT_EQUAL_UINT16(0U, gps.tail);
+    TEST_ASSERT_EQUAL_UINT8(0U, gps.priv.length);
+    TEST_ASSERT_EQUAL_UINT16(0U, gps.priv.tail);
     TEST_ASSERT_EQUAL_UINT32(0U, data.valid);
     TEST_ASSERT_EQUAL_UINT16(0U, data.heading_true);
     TEST_ASSERT_EQUAL_UINT32(0U, starts);
@@ -387,14 +387,14 @@ static void test_init_refuses_what_cannot_work(void)
     TEST_ASSERT_EQUAL(NMEA_ERR_INVALID, nmea_init(&gps, &huart, memory, sizeof(memory)));
     TEST_ASSERT_EQUAL_UINT32(0U, starts);
 
-    huart.hdmarx = &hdma;
-    start_answer = HAL_ERROR;
-    gps.huart    = &huart;
+    huart.hdmarx   = &hdma;
+    start_answer   = HAL_ERROR;
+    gps.priv.huart = &huart;
     TEST_ASSERT_EQUAL(NMEA_ERR_HAL, nmea_init(&gps, &huart, memory, sizeof(memory)));
-    TEST_ASSERT_NULL(gps.huart);
+    TEST_ASSERT_NULL(gps.priv.huart);
     TEST_ASSERT_EQUAL_UINT32(1U, starts);
     nmea_irq(&gps, 5U);
-    TEST_ASSERT_EQUAL_UINT16(0U, gps.head);
+    TEST_ASSERT_EQUAL_UINT16(0U, gps.priv.head);
 
     /* The smallest memory there may be. */
     start_answer = HAL_OK;
@@ -411,21 +411,21 @@ static void test_init_again_while_receiving(void)
     start();
     receive("$GPHDT,12");
     TEST_ASSERT_EQUAL_UINT32(0U, nmea_read(&gps, &data));
-    TEST_ASSERT_NOT_EQUAL(0U, gps.length);
+    TEST_ASSERT_NOT_EQUAL(0U, gps.priv.length);
 
     start();
     TEST_ASSERT_EQUAL_UINT32(2U, aborts);
     TEST_ASSERT_EQUAL_UINT32(2U, starts);
-    TEST_ASSERT_EQUAL_UINT8(0U, gps.length);
-    TEST_ASSERT_EQUAL_UINT16(0U, gps.head);
-    TEST_ASSERT_EQUAL_UINT16(0U, gps.tail);
+    TEST_ASSERT_EQUAL_UINT8(0U, gps.priv.length);
+    TEST_ASSERT_EQUAL_UINT16(0U, gps.priv.head);
+    TEST_ASSERT_EQUAL_UINT16(0U, gps.priv.tail);
 
     /* The rest of the old sentence is not a sentence. */
     receive("3.4,T*00\r\n");
     TEST_ASSERT_EQUAL_UINT32(NMEA_HEADING_TRUE, take("HEHDT,274.07,T"));
     TEST_ASSERT_EQUAL_UINT16(27407U, data.heading_true);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
-    TEST_ASSERT_EQUAL_UINT32(1U, gps.sentences);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
+    TEST_ASSERT_EQUAL_UINT32(1U, gps.data.sentences);
 }
 
 /*****************************************************************************************************/
@@ -448,12 +448,12 @@ static void test_a_gga(void)
     TEST_ASSERT_EQUAL_UINT8(8U, data.satellites);
     TEST_ASSERT_EQUAL_UINT16(90U, data.hdop);
     TEST_ASSERT_EQUAL_INT32(545400, data.altitude);
-    TEST_ASSERT_EQUAL_UINT32(1U, gps.sentences);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(1U, gps.data.sentences);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
 
     /* Read once only. */
     TEST_ASSERT_EQUAL_UINT32(0U, nmea_read(&gps, &data));
-    TEST_ASSERT_EQUAL_UINT32(1U, gps.sentences);
+    TEST_ASSERT_EQUAL_UINT32(1U, gps.data.sentences);
 }
 
 /*****************************************************************************************************/
@@ -486,7 +486,7 @@ static void test_a_gga_with_no_fix(void)
     TEST_ASSERT_EQUAL_HEX32(GGA_BITS, take("GPGGA,123521,4807.038,N,01131.000,E,2,05,1.5,,M,,M,,"));
     TEST_ASSERT_EQUAL_HEX32(NMEA_TIME | NMEA_FIX | NMEA_POSITION, data.valid);
     TEST_ASSERT_EQUAL_UINT8(2U, data.fix);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
 }
 
 /*****************************************************************************************************/
@@ -514,13 +514,13 @@ static void test_a_rmc(void)
     TEST_ASSERT_EQUAL_HEX32(RMC_BITS,
                             take("GPRMC,123520,A,4807.038,N,01131.000,E,1000000.000,0,230394,,"));
     TEST_ASSERT_EQUAL_UINT32(514444444U, data.speed);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
 
     TEST_ASSERT_EQUAL_HEX32(RMC_BITS & ~NMEA_SPEED,
                             take("GPRMC,123520,A,4807.038,N,01131.000,E,1000000.001,0,230394,,"));
     TEST_ASSERT_EQUAL_HEX32(RMC_BITS & ~NMEA_SPEED,
                             take("GPRMC,123520,A,4807.038,N,01131.000,E,-0.001,0,230394,,"));
-    TEST_ASSERT_EQUAL_UINT32(2U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(2U, gps.data.errors);
     TEST_ASSERT_EQUAL_UINT32(514444444U, data.speed);
 
     /* A thousandth of a knot is half a mm/s, and rounds up, as does 0.45 knots,
@@ -561,7 +561,7 @@ static void test_a_void_rmc(void)
     /* No time and no date yet. */
     TEST_ASSERT_EQUAL_HEX32(RMC_BITS, take("GPRMC,,V,,,,,,,,,,N"));
     TEST_ASSERT_EQUAL_HEX32(0U, data.valid);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
 }
 
 /*****************************************************************************************************/
@@ -581,7 +581,7 @@ static void test_south_and_west(void)
     (void)take("GPGGA,000000,0000.00000,N,00000.00000,E,1,04,2.0,0,M,,M,,");
     TEST_ASSERT_EQUAL_INT32(0, data.latitude);
     TEST_ASSERT_EQUAL_INT32(0, data.longitude);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
 }
 
 /*****************************************************************************************************/
@@ -616,7 +616,7 @@ static void test_every_minute(void)
     (void)take("GPGGA,000000,4500.000015,N,17900.0000149,E,1,04,2.0,0,M,,M,,");
     TEST_ASSERT_EQUAL_INT32(exact(45, 2), data.latitude);
     TEST_ASSERT_EQUAL_INT32(exact(179, 1), data.longitude);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
 }
 
 /*****************************************************************************************************/
@@ -643,7 +643,7 @@ static void test_the_ends_of_the_range(void)
                             take("GPGGA,000000,0000.00000,N,17960.00000,E,1,04,2.0,0,M,,M,,"));
     TEST_ASSERT_EQUAL_HEX32(GGA_BITS & ~NMEA_POSITION,
                             take("GPGGA,000000,-0000.00001,N,00000.00000,E,1,04,2.0,0,M,,M,,"));
-    TEST_ASSERT_EQUAL_UINT32(5U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(5U, gps.data.errors);
     TEST_ASSERT_EQUAL_INT32(-900000000, data.latitude);
     TEST_ASSERT_EQUAL_INT32(-1800000000, data.longitude);
     TEST_ASSERT_EQUAL_HEX32(GGA_BITS, data.valid);
@@ -659,7 +659,7 @@ static void test_the_ends_of_the_range(void)
                             take("GPGGA,000000,0100.00000,N,,E,1,04,2.0,0,M,,M,,"));
     TEST_ASSERT_EQUAL_HEX32(GGA_BITS & ~NMEA_POSITION,
                             take("GPGGA,000000,,N,00100.00000,E,1,04,2.0,0,M,,M,,"));
-    TEST_ASSERT_EQUAL_UINT32(10U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(10U, gps.data.errors);
     TEST_ASSERT_EQUAL_INT32(-900000000, data.latitude);
 
     /* N and E as they are. */
@@ -699,7 +699,7 @@ static void test_compass_and_sounder(void)
     TEST_ASSERT_EQUAL_INT16(32767, data.water_temperature);
     TEST_ASSERT_EQUAL_HEX32(NMEA_WATER_TEMPERATURE, take("YXMTW,-327.68,C"));
     TEST_ASSERT_EQUAL_INT16(-32768, data.water_temperature);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
 
     /* Out of range, or not a number: dropped, and the value stays. */
     TEST_ASSERT_EQUAL_HEX32(0U, take("HEHDT,360.01,T"));
@@ -708,7 +708,7 @@ static void test_compass_and_sounder(void)
     TEST_ASSERT_EQUAL_HEX32(0U, take("SDDPT,1.0,x"));
     TEST_ASSERT_EQUAL_HEX32(0U, take("YXMTW,327.68,C"));
     TEST_ASSERT_EQUAL_HEX32(0U, take("YXMTW,-327.69,C"));
-    TEST_ASSERT_EQUAL_UINT32(6U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(6U, gps.data.errors);
     TEST_ASSERT_EQUAL_UINT16(27407U, data.heading_true);
     TEST_ASSERT_EQUAL_UINT16(36000U, data.heading_magnetic);
     TEST_ASSERT_EQUAL_UINT32(500U, data.depth);
@@ -723,7 +723,7 @@ static void test_compass_and_sounder(void)
     TEST_ASSERT_EQUAL_HEX32(NMEA_WATER_TEMPERATURE, take("YXMTW,,C"));
     TEST_ASSERT_EQUAL_HEX32(NMEA_HEADING_MAGNETIC, take("HCHDM,,M"));
     TEST_ASSERT_EQUAL_HEX32(0U, data.valid);
-    TEST_ASSERT_EQUAL_UINT32(6U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(6U, gps.data.errors);
 }
 
 /*****************************************************************************************************/
@@ -743,8 +743,8 @@ static void test_the_checksum(void)
     (void)snprintf(text, sizeof(text), "$HEHDT,123.45,T*%02X\r\n", (uint8_t)(sum ^ 0x10U));
     receive(text);
     TEST_ASSERT_EQUAL_HEX32(0U, nmea_read(&gps, &data));
-    TEST_ASSERT_EQUAL_UINT32(2U, gps.errors);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.sentences);
+    TEST_ASSERT_EQUAL_UINT32(2U, gps.data.errors);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.sentences);
     TEST_ASSERT_EQUAL_HEX32(0U, data.valid);
 
     /* No checksum, or half of one. */
@@ -753,13 +753,13 @@ static void test_the_checksum(void)
     receive(text);
     receive("$HDT*\r\n");
     TEST_ASSERT_EQUAL_HEX32(0U, nmea_read(&gps, &data));
-    TEST_ASSERT_EQUAL_UINT32(5U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(5U, gps.data.errors);
 
     /* The right digits, but no * before them. */
     (void)snprintf(text, sizeof(text), "$HEHDT,123.45,T,%02X\r\n", sum);
     receive(text);
     TEST_ASSERT_EQUAL_HEX32(0U, nmea_read(&gps, &data));
-    TEST_ASSERT_EQUAL_UINT32(6U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(6U, gps.data.errors);
 
     /* Lower case is a hex digit too. */
     (void)snprintf(text, sizeof(text), "$HEHDT,123.45,T*%02x\r\n", sum);
@@ -789,7 +789,7 @@ static void test_the_checksum(void)
     (void)snprintf(text, sizeof(text), "$GPTXT,01,01,01,%c*%Xg\r\n", last, (sum / 16U) - 1U);
     receive(text);
     TEST_ASSERT_EQUAL_HEX32(0U, nmea_read(&gps, &data));
-    TEST_ASSERT_EQUAL_UINT32(9U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(9U, gps.data.errors);
 
     /* The character after 9 is not 10: a sum that ends in A, sent with a :. */
     for (last = '0'; last <= 'Z'; last++)
@@ -807,8 +807,8 @@ static void test_the_checksum(void)
     (void)snprintf(text, sizeof(text), "$GPTXT,01,01,02,%c*%X:\r\n", last, sum / 16U);
     receive(text);
     TEST_ASSERT_EQUAL_HEX32(0U, nmea_read(&gps, &data));
-    TEST_ASSERT_EQUAL_UINT32(10U, gps.errors);
-    TEST_ASSERT_EQUAL_UINT32(1U, gps.sentences);
+    TEST_ASSERT_EQUAL_UINT32(10U, gps.data.errors);
+    TEST_ASSERT_EQUAL_UINT32(1U, gps.data.sentences);
 }
 
 /*****************************************************************************************************/
@@ -821,8 +821,8 @@ static void test_what_is_not_read(void)
 
     receive("garbage\r\n!AIVDM,1,1,,A,13aG?P,0*7B\r\n\r\n");
     TEST_ASSERT_EQUAL_HEX32(0U, nmea_read(&gps, &data));
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.sentences);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.sentences);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
 
     TEST_ASSERT_EQUAL_HEX32(0U, take("YXXDR,C,21.5,C,AIRTEMP"));
     TEST_ASSERT_EQUAL_HEX32(0U, take("GPTXT,01,01,02,ANTSTATUS=OK"));
@@ -830,17 +830,17 @@ static void test_what_is_not_read(void)
     TEST_ASSERT_EQUAL_HEX32(0U, take("PUBX,00,123519,4807.038,N"));
     TEST_ASSERT_EQUAL_HEX32(0U, take("GPGGAX,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,,M,,"));
     TEST_ASSERT_EQUAL_HEX32(0U, take("GGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,,M,,"));
-    TEST_ASSERT_EQUAL_UINT32(6U, gps.sentences);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(6U, gps.data.sentences);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
     TEST_ASSERT_EQUAL_HEX32(0U, data.valid);
 
     /* An address alone, nine characters with $ and the checksum, is a
        sentence. One letter less is not. */
     TEST_ASSERT_EQUAL_HEX32(0U, take("GPXDR"));
-    TEST_ASSERT_EQUAL_UINT32(7U, gps.sentences);
+    TEST_ASSERT_EQUAL_UINT32(7U, gps.data.sentences);
     TEST_ASSERT_EQUAL_HEX32(0U, take("GPXD"));
-    TEST_ASSERT_EQUAL_UINT32(7U, gps.sentences);
-    TEST_ASSERT_EQUAL_UINT32(1U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(7U, gps.data.sentences);
+    TEST_ASSERT_EQUAL_UINT32(1U, gps.data.errors);
 
     /* The whole name counts. */
     TEST_ASSERT_EQUAL_HEX32(0U, take("GPGGX,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,,M,,"));
@@ -857,7 +857,7 @@ static void test_what_is_not_read(void)
     TEST_ASSERT_EQUAL_HEX32(NMEA_HEADING_TRUE, take("HEHDT"));
     TEST_ASSERT_EQUAL_HEX32(0U, data.valid & NMEA_HEADING_TRUE);
     TEST_ASSERT_EQUAL_UINT16(100U, data.heading_true);
-    TEST_ASSERT_EQUAL_UINT32(1U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(1U, gps.data.errors);
 }
 
 /*****************************************************************************************************/
@@ -873,28 +873,28 @@ static void test_cut_and_too_long(void)
 
     receive("$GPGGA,123519,48");
     TEST_ASSERT_EQUAL_HEX32(NMEA_HEADING_TRUE, take("GPHDT,1.0,T"));
-    TEST_ASSERT_EQUAL_UINT32(1U, gps.errors);
-    TEST_ASSERT_EQUAL_UINT32(1U, gps.sentences);
+    TEST_ASSERT_EQUAL_UINT32(1U, gps.data.errors);
+    TEST_ASSERT_EQUAL_UINT32(1U, gps.data.sentences);
 
     /* The longest that is read: $, the body and *HH, NMEA_LINE_MAX in all. */
     memset(body, 0, sizeof(body));
     memcpy(body, "GPTXT,", 6U);
     memset(&body[6], 'A', NMEA_LINE_MAX - 4U - 6U);
     TEST_ASSERT_EQUAL_HEX32(0U, take(body));
-    TEST_ASSERT_EQUAL_UINT32(2U, gps.sentences);
-    TEST_ASSERT_EQUAL_UINT32(1U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(2U, gps.data.sentences);
+    TEST_ASSERT_EQUAL_UINT32(1U, gps.data.errors);
 
     /* One more is too long. */
     length = (uint8_t)strlen(body);
     body[length] = 'A';
     TEST_ASSERT_EQUAL_HEX32(0U, take(body));
-    TEST_ASSERT_EQUAL_UINT32(2U, gps.sentences);
-    TEST_ASSERT_EQUAL_UINT32(2U, gps.errors);
-    TEST_ASSERT_EQUAL_UINT8(0U, gps.length);
+    TEST_ASSERT_EQUAL_UINT32(2U, gps.data.sentences);
+    TEST_ASSERT_EQUAL_UINT32(2U, gps.data.errors);
+    TEST_ASSERT_EQUAL_UINT8(0U, gps.priv.length);
 
     TEST_ASSERT_EQUAL_HEX32(NMEA_HEADING_TRUE, take("GPHDT,2.0,T"));
     TEST_ASSERT_EQUAL_UINT16(200U, data.heading_true);
-    TEST_ASSERT_EQUAL_UINT32(2U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(2U, gps.data.errors);
 }
 
 /*****************************************************************************************************/
@@ -915,8 +915,8 @@ static void test_line_ends(void)
     receive(text);
 
     TEST_ASSERT_EQUAL_HEX32(NMEA_HEADING_TRUE | NMEA_HEADING_MAGNETIC, nmea_read(&gps, &data));
-    TEST_ASSERT_EQUAL_UINT32(3U, gps.sentences);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(3U, gps.data.sentences);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
     TEST_ASSERT_EQUAL_UINT16(200U, data.heading_true);
     TEST_ASSERT_EQUAL_UINT16(300U, data.heading_magnetic);
 }
@@ -945,7 +945,7 @@ static void test_times_and_dates(void)
     TEST_ASSERT_EQUAL_UINT8(12U, data.month);
     TEST_ASSERT_EQUAL_UINT16(2079U, data.year);
     TEST_ASSERT_EQUAL_HEX32(NMEA_TIME | NMEA_DATE, data.valid);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
 
     (void)take("GPRMC,000000,V,,,,,,,150626,,");
     TEST_ASSERT_EQUAL_UINT8(0U, data.hour);
@@ -962,7 +962,7 @@ static void test_times_and_dates(void)
     TEST_ASSERT_EQUAL_HEX32(RMC_BITS & ~NMEA_DATE, take("GPRMC,000000,V,,,,,,,151326,,"));
     TEST_ASSERT_EQUAL_HEX32(RMC_BITS & ~NMEA_DATE, take("GPRMC,000000,V,,,,,,,321226,,"));
     TEST_ASSERT_EQUAL_HEX32(RMC_BITS & ~NMEA_DATE, take("GPRMC,000000,V,,,,,,,-10126,,"));
-    TEST_ASSERT_EQUAL_UINT32(8U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(8U, gps.data.errors);
     TEST_ASSERT_EQUAL_HEX32(NMEA_TIME | NMEA_DATE, data.valid);
     TEST_ASSERT_EQUAL_UINT8(15U, data.day);
     TEST_ASSERT_EQUAL_UINT8(6U, data.month);
@@ -992,20 +992,20 @@ static void test_numbers(void)
     TEST_ASSERT_EQUAL_INT16(-1235, data.water_temperature);
     TEST_ASSERT_EQUAL_HEX32(NMEA_WATER_TEMPERATURE, take("YXMTW,-0.004,C"));
     TEST_ASSERT_EQUAL_INT16(0, data.water_temperature);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
 
     /* The biggest an int32_t is read to: 2147483639 mm, and one more is too big. */
     (void)take("GPGGA,000000,,,,,1,04,2.0,2147483.639,M,,M,,");
     TEST_ASSERT_EQUAL_INT32(2147483639, data.altitude);
     (void)take("GPGGA,000000,,,,,1,04,2.0,-2147483.639,M,,M,,");
     TEST_ASSERT_EQUAL_INT32(-2147483639, data.altitude);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
 
     TEST_ASSERT_EQUAL_HEX32(GGA_BITS & ~NMEA_ALTITUDE, take("GPGGA,000000,,,,,1,04,2.0,2147483.64,M,,M,,"));
     TEST_ASSERT_EQUAL_HEX32(GGA_BITS & ~NMEA_ALTITUDE, take("GPGGA,000000,,,,,1,04,2.0,2147484,M,,M,,"));
     TEST_ASSERT_EQUAL_HEX32(GGA_BITS & ~NMEA_ALTITUDE, take("GPGGA,000000,,,,,1,04,2.0,99999999999,M,,M,,"));
     TEST_ASSERT_EQUAL_HEX32(GGA_BITS & ~NMEA_ALTITUDE, take("GPGGA,000000,,,,,1,04,2.0,2147483.648,M,,M,,"));
-    TEST_ASSERT_EQUAL_UINT32(4U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(4U, gps.data.errors);
     TEST_ASSERT_EQUAL_INT32(-2147483639, data.altitude);
 
     /* Not numbers. */
@@ -1018,13 +1018,13 @@ static void test_numbers(void)
     TEST_ASSERT_EQUAL_HEX32(0U, take("HEHDT, 1,T"));
     TEST_ASSERT_EQUAL_HEX32(0U, take("HEHDT,1:,T"));
     TEST_ASSERT_EQUAL_HEX32(0U, take("HEHDT,1/,T"));
-    TEST_ASSERT_EQUAL_UINT32(13U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(13U, gps.data.errors);
     TEST_ASSERT_EQUAL_UINT16(35999U, data.heading_true);
 
     /* With no places kept, a point and a digit still make a number. */
     TEST_ASSERT_EQUAL_HEX32(GGA_BITS, take("GPGGA,000000,,,,,1,.5,2.0,,M,,M,,"));
     TEST_ASSERT_EQUAL_UINT8(1U, data.satellites);
-    TEST_ASSERT_EQUAL_UINT32(13U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(13U, gps.data.errors);
 }
 
 /*****************************************************************************************************/
@@ -1040,7 +1040,7 @@ static void test_a_field_that_does_not_read(void)
     TEST_ASSERT_EQUAL_HEX32(GGA_BITS & ~NMEA_ALTITUDE, data.valid);
     TEST_ASSERT_EQUAL_INT32(481173000, data.latitude);
     TEST_ASSERT_EQUAL_UINT8(8U, data.satellites);
-    TEST_ASSERT_EQUAL_UINT32(1U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(1U, gps.data.errors);
 
     /* The fix, the satellites and the hdop come and go together. */
     TEST_ASSERT_EQUAL_HEX32(GGA_BITS & ~NMEA_FIX,
@@ -1057,7 +1057,7 @@ static void test_a_field_that_does_not_read(void)
                             take("GPGGA,123520,4807.038,N,01131.000,E,2,09,-0.01,545.4,M,,M,,"));
     TEST_ASSERT_EQUAL_HEX32(GGA_BITS & ~NMEA_FIX,
                             take("GPGGA,123520,4807.038,N,01131.000,E,-1,09,1.0,545.4,M,,M,,"));
-    TEST_ASSERT_EQUAL_UINT32(8U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(8U, gps.data.errors);
     TEST_ASSERT_EQUAL_UINT8(1U, data.fix);
     TEST_ASSERT_EQUAL_UINT8(8U, data.satellites);
     TEST_ASSERT_EQUAL_UINT16(90U, data.hdop);
@@ -1068,7 +1068,7 @@ static void test_a_field_that_does_not_read(void)
     TEST_ASSERT_EQUAL_UINT8(8U, data.fix);
     TEST_ASSERT_EQUAL_UINT8(255U, data.satellites);
     TEST_ASSERT_EQUAL_UINT16(65535U, data.hdop);
-    TEST_ASSERT_EQUAL_UINT32(8U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(8U, gps.data.errors);
 
     /* A fix that does not read still lets the position through. */
     TEST_ASSERT_EQUAL_HEX32(GGA_BITS & ~NMEA_FIX,
@@ -1094,8 +1094,8 @@ static void test_memory_wraps(void)
         TEST_ASSERT_EQUAL_HEX32(NMEA_HEADING_TRUE, take("HEHDT,274.07,T"));
     }
 
-    TEST_ASSERT_EQUAL_UINT32(60U, gps.sentences);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(60U, gps.data.sentences);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
     TEST_ASSERT_EQUAL_INT32(481173000, data.latitude);
     TEST_ASSERT_EQUAL_UINT32(0U, lost);
 
@@ -1107,18 +1107,18 @@ static void test_memory_wraps(void)
     {
         receive_byte((uint8_t)'\n');
     }
-    TEST_ASSERT_EQUAL_UINT16(0U, gps.head);
+    TEST_ASSERT_EQUAL_UINT16(0U, gps.priv.head);
     TEST_ASSERT_EQUAL_HEX32(0U, nmea_read(&gps, &data));
-    TEST_ASSERT_EQUAL_UINT16(0U, gps.tail);
-    TEST_ASSERT_EQUAL_UINT32(1U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT16(0U, gps.priv.tail);
+    TEST_ASSERT_EQUAL_UINT32(1U, gps.data.errors);
 
     while (dma_at != (sizeof(memory) / 2U))
     {
         receive_byte((uint8_t)'\n');
     }
-    TEST_ASSERT_EQUAL_UINT16(sizeof(memory) / 2U, gps.head);
+    TEST_ASSERT_EQUAL_UINT16(sizeof(memory) / 2U, gps.priv.head);
     TEST_ASSERT_EQUAL_HEX32(0U, nmea_read(&gps, &data));
-    TEST_ASSERT_EQUAL_UINT16(sizeof(memory) / 2U, gps.tail);
+    TEST_ASSERT_EQUAL_UINT16(sizeof(memory) / 2U, gps.priv.tail);
     TEST_ASSERT_EQUAL_HEX32(GGA_BITS, take(GGA));
 }
 
@@ -1146,13 +1146,13 @@ static void test_pieces_and_a_late_read(void)
     send("HCHDM,1.0,M");
     send("SDDPT,2.0,");
     send("YXMTW,3.0,C");
-    TEST_ASSERT_EQUAL_UINT32(1U, gps.sentences);
+    TEST_ASSERT_EQUAL_UINT32(1U, gps.data.sentences);
     TEST_ASSERT_EQUAL_UINT16(0U, gps.data.heading_magnetic);
-    TEST_ASSERT_EQUAL_UINT8(0U, gps.length);
+    TEST_ASSERT_EQUAL_UINT8(0U, gps.priv.length);
     TEST_ASSERT_EQUAL_HEX32(NMEA_HEADING_MAGNETIC | NMEA_DEPTH | NMEA_WATER_TEMPERATURE,
                             nmea_read(&gps, &data));
-    TEST_ASSERT_EQUAL_UINT32(4U, gps.sentences);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(4U, gps.data.sentences);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
 
     /* The copy is the handle's values, and the next read without a sentence
        says nothing came. */
@@ -1189,9 +1189,9 @@ static void test_an_error_on_the_line(void)
     TEST_ASSERT_EQUAL_HEX32(0U, nmea_read(&gps, &data));
     TEST_ASSERT_EQUAL_UINT32(2U, starts);
     TEST_ASSERT_EQUAL_UINT32(HAL_UART_STATE_BUSY_RX, huart.RxState);
-    TEST_ASSERT_EQUAL_UINT16(0U, gps.head);
-    TEST_ASSERT_EQUAL_UINT16(0U, gps.tail);
-    TEST_ASSERT_EQUAL_UINT16(0U, gps.start);
+    TEST_ASSERT_EQUAL_UINT16(0U, gps.priv.head);
+    TEST_ASSERT_EQUAL_UINT16(0U, gps.priv.tail);
+    TEST_ASSERT_EQUAL_UINT16(0U, gps.priv.start);
     TEST_ASSERT_EQUAL_PTR(memory, dma_memory);
     TEST_ASSERT_EQUAL_UINT16(sizeof(memory), dma_size);
     receive(&text[9]);
@@ -1205,7 +1205,7 @@ static void test_an_error_on_the_line(void)
     TEST_ASSERT_EQUAL_UINT32(3U, starts);
     receive(".0,T*XX\r\n");
     TEST_ASSERT_EQUAL_HEX32(0U, nmea_read(&gps, &data));
-    TEST_ASSERT_EQUAL_UINT32(1U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(1U, gps.data.errors);
 
     /* The HAL refuses to start again: the next call tries again. */
     huart.RxState = HAL_UART_STATE_READY;
@@ -1241,8 +1241,8 @@ static void test_a_dma_that_is_not_circular(void)
 
     TEST_ASSERT_TRUE(starts > 21U);
     TEST_ASSERT_EQUAL_UINT32(HAL_UART_STATE_BUSY_RX, huart.RxState);
-    TEST_ASSERT_EQUAL_UINT32(20U, gps.sentences);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(20U, gps.data.sentences);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
     TEST_ASSERT_EQUAL_UINT32(0U, lost);
 
     /* Four, each after an idle line, before nmea_read() looks. */
@@ -1252,7 +1252,7 @@ static void test_a_dma_that_is_not_circular(void)
     send("HEHDT,4.0,T");
     TEST_ASSERT_EQUAL_HEX32(NMEA_HEADING_MAGNETIC | NMEA_DEPTH | NMEA_WATER_TEMPERATURE |
                             NMEA_HEADING_TRUE, nmea_read(&gps, &data));
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
 
     /* The HAL refuses to go on: what came is read, and nmea_read() starts it
        again at the start of memory. */
@@ -1260,18 +1260,18 @@ static void test_a_dma_that_is_not_circular(void)
     start_answer = HAL_BUSY;
     send("HEHDT,5.0,T");
     TEST_ASSERT_EQUAL_UINT32(HAL_UART_STATE_READY, huart.RxState);
-    TEST_ASSERT_EQUAL_UINT16(17U, gps.start);
+    TEST_ASSERT_EQUAL_UINT16(17U, gps.priv.start);
     start_answer = HAL_OK;
     TEST_ASSERT_EQUAL_HEX32(NMEA_HEADING_TRUE, nmea_read(&gps, &data));
     TEST_ASSERT_EQUAL_UINT16(500U, data.heading_true);
     TEST_ASSERT_EQUAL_UINT32(HAL_UART_STATE_BUSY_RX, huart.RxState);
-    TEST_ASSERT_EQUAL_UINT16(0U, gps.start);
+    TEST_ASSERT_EQUAL_UINT16(0U, gps.priv.start);
     TEST_ASSERT_EQUAL_PTR(memory, dma_memory);
     TEST_ASSERT_EQUAL_UINT16(sizeof(memory), dma_size);
     TEST_ASSERT_EQUAL_HEX32(NMEA_HEADING_TRUE, take("HEHDT,6.0,T"));
     TEST_ASSERT_EQUAL_PTR(&memory[17], dma_memory);
     TEST_ASSERT_EQUAL_UINT16(sizeof(memory) - 17U, dma_size);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
     TEST_ASSERT_EQUAL_UINT32(0U, lost);
 }
 
@@ -1305,7 +1305,7 @@ static void test_null_pointers_are_caught_by_assert(void)
     }
 
     TEST_ASSERT_EQUAL_UINT32(NULL_CALLS, asserts);
-    TEST_ASSERT_EQUAL_PTR(&huart, gps.huart);
+    TEST_ASSERT_EQUAL_PTR(&huart, gps.priv.huart);
     TEST_ASSERT_EQUAL_UINT32(1U, starts);
 }
 

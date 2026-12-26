@@ -208,7 +208,7 @@ nmea_err_t nmea_init(nmea_t *handle, UART_HandleTypeDef *huart, uint8_t *memory,
     assert_param(memory != NULL);
 
     /* Not set up until it has worked. */
-    handle->huart = NULL;
+    handle->priv.huart = NULL;
 
     /* Runs once. A check that fails breaks out to the one return at the end. */
     do
@@ -224,16 +224,16 @@ nmea_err_t nmea_init(nmea_t *handle, UART_HandleTypeDef *huart, uint8_t *memory,
 
         /* Set before the start: an event may come before it returns. */
         (void)memset(handle, 0, sizeof(nmea_t));
-        handle->huart  = huart;
-        handle->memory = memory;
-        handle->size   = size;
+        handle->priv.huart  = huart;
+        handle->priv.memory = memory;
+        handle->priv.size   = size;
 
         /* The HAL gives an event half way, at the end, and whenever the line
            goes idle, and nmea_irq() takes each from the callback. */
         if (HAL_UARTEx_ReceiveToIdle_DMA(huart, memory, size) != HAL_OK)
         {
-            handle->huart = NULL;
-            err           = NMEA_ERR_HAL;
+            handle->priv.huart = NULL;
+            err                = NMEA_ERR_HAL;
             break;
         }
 
@@ -262,7 +262,7 @@ uint32_t nmea_read(nmea_t *handle, nmea_data_t *data)
     assert_param(handle != NULL);
     assert_param(data != NULL);
 
-    if (handle->huart == NULL)
+    if (handle->priv.huart == NULL)
     {
         (void)memset(data, 0, sizeof(nmea_data_t));
     }
@@ -270,20 +270,20 @@ uint32_t nmea_read(nmea_t *handle, nmea_data_t *data)
     {
         /* Looked at before head: a reception seen stopped here has no bytes
            after the ones read below. */
-        stopped       = (handle->huart->RxState != HAL_UART_STATE_BUSY_RX);
-        head          = handle->head;
-        handle->fresh = 0U;
+        stopped            = (handle->priv.huart->RxState != HAL_UART_STATE_BUSY_RX);
+        head               = handle->priv.head;
+        handle->priv.fresh = 0U;
 
         /* The interrupt only says how far the DMA has written. The sentences
            are read here, so it stays short. */
-        while (handle->tail != head)
+        while (handle->priv.tail != head)
         {
-            nmea_char(handle, (char)handle->memory[handle->tail]);
-            handle->tail++;
+            nmea_char(handle, (char)handle->priv.memory[handle->priv.tail]);
+            handle->priv.tail++;
 
-            if (handle->tail == handle->size)
+            if (handle->priv.tail == handle->priv.size)
             {
-                handle->tail = 0U;
+                handle->priv.tail = 0U;
             }
         }
 
@@ -293,14 +293,15 @@ uint32_t nmea_read(nmea_t *handle, nmea_data_t *data)
            checksum says so. If the HAL refuses, the next call tries again. */
         if (stopped)
         {
-            handle->head  = 0U;
-            handle->tail  = 0U;
-            handle->start = 0U;
-            (void)HAL_UARTEx_ReceiveToIdle_DMA(handle->huart, handle->memory, handle->size);
+            handle->priv.head  = 0U;
+            handle->priv.tail  = 0U;
+            handle->priv.start = 0U;
+            (void)HAL_UARTEx_ReceiveToIdle_DMA(handle->priv.huart, handle->priv.memory,
+                                               handle->priv.size);
         }
 
         *data = handle->data;
-        fresh = handle->fresh;
+        fresh = handle->priv.fresh;
     }
 
     return fresh;
@@ -319,26 +320,26 @@ void nmea_irq(nmea_t *handle, uint16_t size)
 
     assert_param(handle != NULL);
 
-    if (handle->huart != NULL)
+    if (handle->priv.huart != NULL)
     {
         /* size counts from where this reception began. At the end of memory, a
            circular DMA goes on from its start. */
-        head = (uint32_t)handle->start + size;
+        head = (uint32_t)handle->priv.start + size;
 
-        if (head >= handle->size)
+        if (head >= handle->priv.size)
         {
             head = 0U;
         }
 
-        handle->head = (uint16_t)head;
+        handle->priv.head = (uint16_t)head;
 
         /* A DMA that is not circular stops at every event but the one half
            way. It goes on at once from where it stopped, so no byte is lost. */
-        if (handle->huart->RxState != HAL_UART_STATE_BUSY_RX)
+        if (handle->priv.huart->RxState != HAL_UART_STATE_BUSY_RX)
         {
-            handle->start = (uint16_t)head;
-            (void)HAL_UARTEx_ReceiveToIdle_DMA(handle->huart, &handle->memory[head],
-                                               (uint16_t)(handle->size - head));
+            handle->priv.start = (uint16_t)head;
+            (void)HAL_UARTEx_ReceiveToIdle_DMA(handle->priv.huart, &handle->priv.memory[head],
+                                               (uint16_t)(handle->priv.size - head));
         }
     }
 }
@@ -361,33 +362,33 @@ static void nmea_char(nmea_t *handle, char c)
     if (c == '$')
     {
         /* A sentence cut short by the next one. */
-        if (handle->length != 0U)
+        if (handle->priv.length != 0U)
         {
-            handle->errors++;
+            handle->data.errors++;
         }
 
-        handle->line[0] = c;
-        handle->length  = 1U;
+        handle->priv.line[0] = c;
+        handle->priv.length  = 1U;
     }
-    else if (handle->length == 0U)
+    else if (handle->priv.length == 0U)
     {
         /* Between sentences: line ends, and anything that is not a sentence. */
     }
     else if ((c == '\r') || (c == '\n'))
     {
         nmea_sentence(handle);
-        handle->length = 0U;
+        handle->priv.length = 0U;
     }
-    else if (handle->length == NMEA_LINE_MAX)
+    else if (handle->priv.length == NMEA_LINE_MAX)
     {
         /* Too long to be a sentence: its end was lost. */
-        handle->errors++;
-        handle->length = 0U;
+        handle->data.errors++;
+        handle->priv.length = 0U;
     }
     else
     {
-        handle->line[handle->length] = c;
-        handle->length++;
+        handle->priv.line[handle->priv.length] = c;
+        handle->priv.length++;
     }
 }
 
@@ -400,8 +401,8 @@ static void nmea_char(nmea_t *handle, char c)
 static void nmea_sentence(nmea_t *handle)
 {
     char     *fields[NMEA_FIELDS];
-    char     *line  = handle->line;
-    uint32_t length = handle->length;
+    char     *line  = handle->priv.line;
+    uint32_t length = handle->priv.length;
     uint32_t count  = 1U;
     uint32_t sum    = 0U;
     uint32_t i;
@@ -411,7 +412,7 @@ static void nmea_sentence(nmea_t *handle)
     {
         if ((length < NMEA_SHORTEST) || (line[length - 3U] != '*'))
         {
-            handle->errors++;
+            handle->data.errors++;
             break;
         }
 
@@ -424,11 +425,11 @@ static void nmea_sentence(nmea_t *handle)
 
         if (((nmea_hex(line[length - 2U]) * 16U) + nmea_hex(line[length - 1U])) != sum)
         {
-            handle->errors++;
+            handle->data.errors++;
             break;
         }
 
-        handle->sentences++;
+        handle->data.sentences++;
 
         /* Cut at each comma. The fields a sentence does not have point at the
            end of the line, so they read as empty. */
@@ -450,7 +451,7 @@ static void nmea_sentence(nmea_t *handle)
         }
 
 #if NMEA_USE_SATELLITES
-        handle->fields = (uint8_t)count;
+        handle->priv.fields = (uint8_t)count;
 #endif
 
         for (; count < NMEA_FIELDS; count++)
@@ -908,7 +909,7 @@ static void nmea_gsv(nmea_t *handle, char *const *fields)
     /* G and a letter for each system, as GP or GL. BD and QZ are older names for
        GB and GQ. */
     char     system = (fields[0][0] == 'G') ? fields[0][1] : fields[0][0];
-    uint32_t count  = handle->fields;
+    uint32_t count  = handle->priv.fields;
     uint8_t  signal = 0U;
     int32_t  total  = 0;
     int32_t  number = 0;
@@ -925,7 +926,7 @@ static void nmea_gsv(nmea_t *handle, char *const *fields)
     if ((nmea_value(fields[1], 0U, 1, 99, &total) != NMEA_FIELD_GOOD) ||
         (nmea_value(fields[2], 0U, 1, total, &number) != NMEA_FIELD_GOOD))
     {
-        handle->errors++;
+        handle->data.errors++;
     }
     else
     {
@@ -939,19 +940,19 @@ static void nmea_gsv(nmea_t *handle, char *const *fields)
             nmea_satellite(handle, &fields[i], system, signal);
         }
 
-        if (number != (int32_t)handle->next)
+        if (number != (int32_t)handle->priv.next)
         {
             /* One before it was lost, so nobody knows which satellites are gone. */
-            handle->next = 0U;
+            handle->priv.next = 0U;
         }
         else if (number < total)
         {
-            handle->next++;
+            handle->priv.next++;
         }
         else
         {
             /* With no band named, a set of none is for all of them. */
-            handle->next = 0U;
+            handle->priv.next = 0U;
             nmea_set_ends(handle, system, signal, (signal == 0U) && (total == 1) && (count == 4U));
             nmea_mark(handle, NMEA_SATELLITES, NMEA_FIELD_GOOD);
         }
@@ -970,15 +971,15 @@ static void nmea_set_begins(nmea_t *handle, char system, uint8_t signal)
 {
     uint32_t i;
 
-    for (i = 0U; i < handle->in_view; i++)
+    for (i = 0U; i < handle->sky.in_view; i++)
     {
-        if ((handle->view[i].system == system) && (handle->view[i].signal == signal))
+        if ((handle->sky.view[i].system == system) && (handle->sky.view[i].signal == signal))
         {
-            handle->view[i].seen = false;
+            handle->sky.view[i].seen = false;
         }
     }
 
-    handle->next = 1U;
+    handle->priv.next = 1U;
 }
 
 /*****************************************************************************************************/
@@ -995,19 +996,19 @@ static void nmea_set_ends(nmea_t *handle, char system, uint8_t signal, bool none
     uint32_t kept = 0U;
     uint32_t i;
 
-    for (i = 0U; i < handle->in_view; i++)
+    for (i = 0U; i < handle->sky.in_view; i++)
     {
-        const nmea_satellite_t *satellite = &handle->view[i];
+        const nmea_satellite_t *satellite = &handle->sky.view[i];
 
         if ((satellite->system != system) ||
             (!none && ((satellite->signal != signal) || satellite->seen)))
         {
-            handle->view[kept] = *satellite;
+            handle->sky.view[kept] = *satellite;
             kept++;
         }
     }
 
-    handle->in_view = (uint8_t)kept;
+    handle->sky.in_view = (uint8_t)kept;
 }
 
 /*****************************************************************************************************/
@@ -1035,13 +1036,13 @@ static void nmea_satellite(nmea_t *handle, char *const *fields, char system, uin
         (nmea_value(fields[2], 0U, 0, 360, &azimuth) == NMEA_FIELD_BAD) ||
         (nmea_value(fields[3], 0U, 0, 99, &snr) == NMEA_FIELD_BAD))
     {
-        handle->errors++;
+        handle->data.errors++;
     }
     else if (found == NMEA_FIELD_GOOD)
     {
-        while ((i < handle->in_view) &&
-               ((handle->view[i].id != (uint16_t)id) || (handle->view[i].system != system) ||
-                (handle->view[i].signal != signal)))
+        while ((i < handle->sky.in_view) &&
+               ((handle->sky.view[i].id != (uint16_t)id) || (handle->sky.view[i].system != system) ||
+                (handle->sky.view[i].signal != signal)))
         {
             i++;
         }
@@ -1049,17 +1050,17 @@ static void nmea_satellite(nmea_t *handle, char *const *fields, char system, uin
         /* With the list full, one more is left out. */
         if (i < NMEA_SATELLITES_MAX)
         {
-            handle->view[i].id        = (uint16_t)id;
-            handle->view[i].azimuth   = (uint16_t)azimuth;
-            handle->view[i].elevation = (int8_t)elevation;
-            handle->view[i].snr       = (uint8_t)snr;
-            handle->view[i].system    = system;
-            handle->view[i].signal    = signal;
-            handle->view[i].seen      = true;
+            handle->sky.view[i].id        = (uint16_t)id;
+            handle->sky.view[i].azimuth   = (uint16_t)azimuth;
+            handle->sky.view[i].elevation = (int8_t)elevation;
+            handle->sky.view[i].snr       = (uint8_t)snr;
+            handle->sky.view[i].system    = system;
+            handle->sky.view[i].signal    = signal;
+            handle->sky.view[i].seen      = true;
 
-            if (i == handle->in_view)
+            if (i == handle->sky.in_view)
             {
-                handle->in_view++;
+                handle->sky.in_view++;
             }
         }
     }
@@ -1330,7 +1331,7 @@ static void nmea_mwv(nmea_t *handle, char *const *fields)
     else
     {
         /* Neither, so it is no wind anyone can name. */
-        handle->errors++;
+        handle->data.errors++;
     }
 }
 
@@ -1824,16 +1825,16 @@ static void nmea_mark(nmea_t *handle, uint32_t bit, nmea_field_t found)
     if (found == NMEA_FIELD_GOOD)
     {
         handle->data.valid |= bit;
-        handle->fresh      |= bit;
+        handle->priv.fresh |= bit;
     }
     else if (found == NMEA_FIELD_EMPTY)
     {
         handle->data.valid &= ~bit;
-        handle->fresh      |= bit;
+        handle->priv.fresh |= bit;
     }
     else
     {
         /* The value is left as it was. The rest of the sentence still counts. */
-        handle->errors++;
+        handle->data.errors++;
     }
 }

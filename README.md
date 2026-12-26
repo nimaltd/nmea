@@ -254,21 +254,21 @@ printf("%s%ld.%07ld\n", (lat < 0) ? "-" : "", labs(lat) / 10000000, labs(lat) % 
 
 ### The satellites in view
 
-With `NMEA_USE_SATELLITES` at 1, the satellites are in the handle, not in `nmea_data_t`, so that no call copies them. `NMEA_SATELLITES` says a whole set of a system has come:
+With `NMEA_USE_SATELLITES` at 1, the satellites are in the handle, in `sky`, and not in `nmea_data_t`, so that no call copies them. `NMEA_SATELLITES` says a whole set of a system has come:
 
 ```c
 if ((nmea_read(&gps, &fix) & NMEA_SATELLITES) != 0U)
 {
-    for (i = 0U; i < gps.in_view; i++)
+    for (i = 0U; i < gps.sky.in_view; i++)
     {
         /* system is P for GPS, L for GLONASS, A for Galileo, B for BeiDou. */
-        show_satellite(gps.view[i].system, gps.view[i].id, gps.view[i].elevation,
-                       gps.view[i].azimuth, gps.view[i].snr);
+        show_satellite(gps.sky.view[i].system, gps.sky.view[i].id, gps.sky.view[i].elevation,
+                       gps.sky.view[i].azimuth, gps.sky.view[i].snr);
     }
 }
 ```
 
-`snr` is in dB, and 0 is a satellite the receiver does not hear. A receiver of two bands sends each satellite once for each, and `signal` has the band's number. Read `gps.view` from the thread that calls `nmea_read()`.
+`snr` is in dB, and 0 is a satellite the receiver does not hear. A receiver of two bands sends each satellite once for each, and `signal` has the band's number. Read `gps.sky.view` from the thread that calls `nmea_read()`.
 
 `NMEA_SATELLITES_MAX` in `nmea_config.h` is how many are kept, 32 as it ships, at 10 bytes each. Those past it are left out.
 
@@ -329,8 +329,8 @@ What an `nmea_t` holds for you to read:
 
 | Member | Is |
 |---|---|
-| `sentences` | Sentences with a good checksum, of any kind, read or not |
-| `errors` | Sentences dropped for a bad checksum, cut short or too long, and values dropped for not reading |
+| `data.sentences` | Sentences with a good checksum, of any kind, read or not |
+| `data.errors` | Sentences dropped for a bad checksum, cut short or too long, and values dropped for not reading |
 
 | Error | Means |
 |---|---|

@@ -238,8 +238,8 @@ static void test_every_sentence(void)
         TEST_ASSERT_EQUAL_HEX32_MESSAGE(sentences[i].bits, take(sentences[i].body),
                                         sentences[i].body);
         TEST_ASSERT_EQUAL_HEX32_MESSAGE(valid, data.valid, sentences[i].body);
-        TEST_ASSERT_EQUAL_UINT32_MESSAGE(0U, gps.errors, sentences[i].body);
-        TEST_ASSERT_EQUAL_UINT32(i + 1U, gps.sentences);
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(0U, gps.data.errors, sentences[i].body);
+        TEST_ASSERT_EQUAL_UINT32(i + 1U, gps.data.sentences);
     }
 
     TEST_ASSERT_NOT_EQUAL(0U, valid);
@@ -292,7 +292,7 @@ static void test_gns(void)
                             take("GNGNS,122310,0300.0,N,00200.0,E,RX,14,0.9,1.0,6.5,,"));
     TEST_ASSERT_EQUAL_HEX32(bits & ~NMEA_FIX,
                             take("GNGNS,122310,0300.0,N,00200.0,E,,14,0.9,1.0,6.5,,"));
-    TEST_ASSERT_EQUAL_UINT32(2U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(2U, gps.data.errors);
     TEST_ASSERT_EQUAL_UINT8(2U, data.fix);
     TEST_ASSERT_EQUAL_INT32(30000000, data.latitude);
 
@@ -336,7 +336,7 @@ static void test_gll_and_vtg(void)
     TEST_ASSERT_EQUAL_HEX32(NMEA_SPEED | NMEA_COURSE,
                             take("GPVTG,054.7,T,034.4,M,005.5,N,010.2,K,N"));
     TEST_ASSERT_EQUAL_HEX32(NMEA_TIME, data.valid);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
 }
 
 /*****************************************************************************************************/
@@ -364,7 +364,7 @@ static void test_zda(void)
     for (i = 0U; i < (sizeof(bad) / sizeof(bad[0])); i++)
     {
         TEST_ASSERT_EQUAL_HEX32_MESSAGE(NMEA_TIME, take(bad[i]), bad[i]);
-        TEST_ASSERT_EQUAL_UINT32(i + 1U, gps.errors);
+        TEST_ASSERT_EQUAL_UINT32(i + 1U, gps.data.errors);
         TEST_ASSERT_EQUAL_HEX32(NMEA_TIME | NMEA_DATE, data.valid);
         TEST_ASSERT_EQUAL_UINT8(4U, data.day);
         TEST_ASSERT_EQUAL_UINT8(7U, data.month);
@@ -408,14 +408,14 @@ static void test_accuracy(void)
     TEST_ASSERT_EQUAL_UINT8(2U, data.fix_type);
     TEST_ASSERT_EQUAL_UINT16(65535U, data.pdop);
     TEST_ASSERT_EQUAL_UINT16(65535U, data.vdop);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
 
     TEST_ASSERT_EQUAL_HEX32(0U, take("GPGSA,A,0,,,,,,,,,,,,,1.0,1.0,1.0"));
     TEST_ASSERT_EQUAL_HEX32(0U, take("GPGSA,A,4,,,,,,,,,,,,,1.0,1.0,1.0"));
     TEST_ASSERT_EQUAL_HEX32(0U, take("GPGSA,A,,,,,,,,,,,,,,1.0,1.0,1.0"));
     TEST_ASSERT_EQUAL_HEX32(0U, take("GPGSA,A,3,,,,,,,,,,,,,655.36,1.0,1.0"));
     TEST_ASSERT_EQUAL_HEX32(0U, take("GPGSA,A,3,,,,,,,,,,,,,1.0,1.0,-0.01"));
-    TEST_ASSERT_EQUAL_UINT32(5U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(5U, gps.data.errors);
     TEST_ASSERT_EQUAL_UINT8(2U, data.fix_type);
     TEST_ASSERT_EQUAL_UINT16(65535U, data.pdop);
 
@@ -434,7 +434,7 @@ static void test_accuracy(void)
     TEST_ASSERT_EQUAL_HEX32(0U, take("GPGST,024603.00,,,,,-0.001,1.0,1.0"));
     TEST_ASSERT_EQUAL_HEX32(0U, take("GPGST,024603.00,,,,,1.0,-0.001,1.0"));
     TEST_ASSERT_EQUAL_HEX32(0U, take("GPGST,024603.00,,,,,1.0,1.0,-0.001"));
-    TEST_ASSERT_EQUAL_UINT32(8U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(8U, gps.data.errors);
     TEST_ASSERT_EQUAL_UINT32(5800U, data.latitude_error);
 
     TEST_ASSERT_EQUAL_HEX32(NMEA_ACCURACY, take("GPGST,024603.00,,,,,1.0,1.0,"));
@@ -455,10 +455,10 @@ static uint32_t look(char system, uint8_t signal, uint16_t id)
     uint32_t found = NMEA_SATELLITES_MAX;
     uint32_t i;
 
-    for (i = 0U; i < gps.in_view; i++)
+    for (i = 0U; i < gps.sky.in_view; i++)
     {
-        if ((gps.view[i].system == system) && (gps.view[i].signal == signal) &&
-            (gps.view[i].id == id))
+        if ((gps.sky.view[i].system == system) && (gps.sky.view[i].signal == signal) &&
+            (gps.sky.view[i].id == id))
         {
             TEST_ASSERT_EQUAL_UINT32_MESSAGE(NMEA_SATELLITES_MAX, found, "twice in the list");
             found = i;
@@ -478,9 +478,9 @@ static void check(char system, uint8_t signal, uint16_t id, int8_t elevation, ui
     uint32_t i = look(system, signal, id);
 
     TEST_ASSERT_TRUE_MESSAGE(i < NMEA_SATELLITES_MAX, "not in the list");
-    TEST_ASSERT_EQUAL_INT8(elevation, gps.view[i].elevation);
-    TEST_ASSERT_EQUAL_UINT16(azimuth, gps.view[i].azimuth);
-    TEST_ASSERT_EQUAL_UINT8(snr, gps.view[i].snr);
+    TEST_ASSERT_EQUAL_INT8(elevation, gps.sky.view[i].elevation);
+    TEST_ASSERT_EQUAL_UINT16(azimuth, gps.sky.view[i].azimuth);
+    TEST_ASSERT_EQUAL_UINT8(snr, gps.sky.view[i].snr);
 }
 
 /*****************************************************************************************************/
@@ -495,7 +495,7 @@ static void test_a_set_of_satellites(void)
     TEST_ASSERT_EQUAL_HEX32(0U, data.valid);
     TEST_ASSERT_EQUAL_HEX32(NMEA_SATELLITES, take("GPGSV,3,3,11,22,42,067,42,24,14,311,43,27,05,244,00,,,,"));
     TEST_ASSERT_EQUAL_HEX32(NMEA_SATELLITES, data.valid);
-    TEST_ASSERT_EQUAL_UINT8(11U, gps.in_view);
+    TEST_ASSERT_EQUAL_UINT8(11U, gps.sky.in_view);
     check('P', 0U, 3U, 3, 111U, 0U);
     check('P', 0U, 13U, 6, 292U, 0U);
     check('P', 0U, 16U, 57, 208U, 39U);
@@ -506,11 +506,11 @@ static void test_a_set_of_satellites(void)
     /* One moved, one new with no place yet, and the rest gone. The last snr is
        left out here with its comma. */
     TEST_ASSERT_EQUAL_HEX32(NMEA_SATELLITES, take("GPGSV,1,1,03,16,58,209,41,30,,,22,27,-1,359"));
-    TEST_ASSERT_EQUAL_UINT8(3U, gps.in_view);
+    TEST_ASSERT_EQUAL_UINT8(3U, gps.sky.in_view);
     check('P', 0U, 16U, 58, 209U, 41U);
     check('P', 0U, 30U, 0, 0U, 22U);
     check('P', 0U, 27U, -1, 359U, 0U);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
 }
 
 /*****************************************************************************************************/
@@ -556,7 +556,7 @@ static void test_systems_and_bands(void)
     check('L', 1U, 5U, 12, 22U, 33U);
     check('A', 7U, 5U, 13, 23U, 34U);
     TEST_ASSERT_EQUAL_HEX32(NMEA_SATELLITES, take("GBGSV,1,1,00,0"));
-    TEST_ASSERT_EQUAL_UINT8(2U, gps.in_view);
+    TEST_ASSERT_EQUAL_UINT8(2U, gps.sky.in_view);
 }
 
 /*****************************************************************************************************/
@@ -570,24 +570,24 @@ static void test_a_set_with_a_hole(void)
     /* The second of three is lost. */
     TEST_ASSERT_EQUAL_HEX32(0U, take("GPGSV,3,1,09,01,11,011,11"));
     TEST_ASSERT_EQUAL_HEX32(0U, take("GPGSV,3,3,09,09,50,050,50"));
-    TEST_ASSERT_EQUAL_UINT8(5U, gps.in_view);
+    TEST_ASSERT_EQUAL_UINT8(5U, gps.sky.in_view);
     check('P', 0U, 1U, 11, 11U, 11U);
     check('P', 0U, 2U, 20, 20U, 20U);
     check('P', 0U, 9U, 50, 50U, 50U);
 
     /* The first is. */
     TEST_ASSERT_EQUAL_HEX32(0U, take("GPGSV,2,2,01,09,51,051,51"));
-    TEST_ASSERT_EQUAL_UINT8(5U, gps.in_view);
+    TEST_ASSERT_EQUAL_UINT8(5U, gps.sky.in_view);
 
     /* The last is, and the next set is whole. */
     TEST_ASSERT_EQUAL_HEX32(0U, take("GPGSV,2,1,02,02,21,021,21"));
     TEST_ASSERT_EQUAL_HEX32(0U, take("GPGSV,2,1,02,03,31,031,31"));
-    TEST_ASSERT_EQUAL_UINT8(5U, gps.in_view);
+    TEST_ASSERT_EQUAL_UINT8(5U, gps.sky.in_view);
     TEST_ASSERT_EQUAL_HEX32(NMEA_SATELLITES, take("GPGSV,2,2,02,09,52,052,52"));
-    TEST_ASSERT_EQUAL_UINT8(2U, gps.in_view);
+    TEST_ASSERT_EQUAL_UINT8(2U, gps.sky.in_view);
     check('P', 0U, 3U, 31, 31U, 31U);
     check('P', 0U, 9U, 52, 52U, 52U);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
 }
 
 /*****************************************************************************************************/
@@ -601,15 +601,15 @@ static void test_satellites_that_do_not_read(void)
                             take("GPGSV,1,1,02,65535,90,360,99,00,-90,000,00"));
     check('P', 0U, 65535U, 90, 360U, 99U);
     check('P', 0U, 0U, -90, 0U, 0U);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
 
     TEST_ASSERT_EQUAL_HEX32(NMEA_SATELLITES,
                             take("GPGSV,1,1,04,x,1,1,1,02,91,1,1,03,-91,1,1,04,1,361,1"));
-    TEST_ASSERT_EQUAL_UINT8(0U, gps.in_view);
-    TEST_ASSERT_EQUAL_UINT32(4U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT8(0U, gps.sky.in_view);
+    TEST_ASSERT_EQUAL_UINT32(4U, gps.data.errors);
     (void)take("GPGSV,1,1,04,05,1,-1,1,06,1,1,100,07,1,1,-1,65536,1,1,1");
-    TEST_ASSERT_EQUAL_UINT8(0U, gps.in_view);
-    TEST_ASSERT_EQUAL_UINT32(8U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT8(0U, gps.sky.in_view);
+    TEST_ASSERT_EQUAL_UINT32(8U, gps.data.errors);
 
     /* No set at all. */
     TEST_ASSERT_EQUAL_HEX32(0U, take("GPGSV,0,0,01,01,1,1,1"));
@@ -618,8 +618,8 @@ static void test_satellites_that_do_not_read(void)
     TEST_ASSERT_EQUAL_HEX32(0U, take("GPGSV,,1,01,01,1,1,1"));
     TEST_ASSERT_EQUAL_HEX32(0U, take("GPGSV,1,,01,01,1,1,1"));
     TEST_ASSERT_EQUAL_HEX32(0U, take("GPGSV"));
-    TEST_ASSERT_EQUAL_UINT32(14U, gps.errors);
-    TEST_ASSERT_EQUAL_UINT8(0U, gps.in_view);
+    TEST_ASSERT_EQUAL_UINT32(14U, gps.data.errors);
+    TEST_ASSERT_EQUAL_UINT8(0U, gps.sky.in_view);
 }
 
 /*****************************************************************************************************/
@@ -637,19 +637,19 @@ static void test_a_full_list(void)
         (void)snprintf(body, sizeof(body), "G%cGSV,1,1,01,%lu,10,020,30,%lX", (int)('A' + (i / 16U)),
                        (unsigned long)i, (unsigned long)(i % 16U));
         TEST_ASSERT_EQUAL_HEX32(NMEA_SATELLITES, take(body));
-        TEST_ASSERT_EQUAL_UINT8((i < NMEA_SATELLITES_MAX) ? i : NMEA_SATELLITES_MAX, gps.in_view);
+        TEST_ASSERT_EQUAL_UINT8((i < NMEA_SATELLITES_MAX) ? i : NMEA_SATELLITES_MAX, gps.sky.in_view);
     }
 
     (void)take("GAGSV,1,1,01,1,11,021,31,1");
     check('A', 1U, 1U, 11, 21U, 31U);
-    TEST_ASSERT_EQUAL_UINT8(NMEA_SATELLITES_MAX, gps.in_view);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT8(NMEA_SATELLITES_MAX, gps.sky.in_view);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
 
     /* One gone makes room for another. */
     (void)take("GAGSV,1,1,00,1");
     (void)take("GZGSV,1,1,01,77,12,022,32");
     check('Z', 0U, 77U, 12, 22U, 32U);
-    TEST_ASSERT_EQUAL_UINT8(NMEA_SATELLITES_MAX, gps.in_view);
+    TEST_ASSERT_EQUAL_UINT8(NMEA_SATELLITES_MAX, gps.sky.in_view);
 }
 
 #endif /* NMEA_USE_SATELLITES */
@@ -676,14 +676,14 @@ static void test_hdg(void)
     TEST_ASSERT_EQUAL_HEX32(bits, take("HCHDG,359.5,180.0,E,180.0,W"));
     TEST_ASSERT_EQUAL_UINT16(17950U, data.heading_magnetic);
     TEST_ASSERT_EQUAL_INT16(-18000, data.variation);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
 
     /* A deviation that does not read takes its heading with it. */
     TEST_ASSERT_EQUAL_HEX32(NMEA_VARIATION, take("HCHDG,10.0,180.01,E,1.0,E"));
     TEST_ASSERT_EQUAL_HEX32(NMEA_VARIATION, take("HCHDG,10.0,1.0,,1.0,E"));
     TEST_ASSERT_EQUAL_HEX32(NMEA_HEADING_MAGNETIC, take("HCHDG,10.0,,,1.0,X"));
     TEST_ASSERT_EQUAL_HEX32(NMEA_HEADING_MAGNETIC, take("HCHDG,11.0,,,-1.0,E"));
-    TEST_ASSERT_EQUAL_UINT32(4U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(4U, gps.data.errors);
     TEST_ASSERT_EQUAL_UINT16(1100U, data.heading_magnetic);
     TEST_ASSERT_EQUAL_INT16(100, data.variation);
 
@@ -720,7 +720,7 @@ static void test_ths_rot_and_rsa(void)
     TEST_ASSERT_EQUAL_HEX32(NMEA_RUDDER, take("AGRSA,9.0,V,1.0,A"));
     TEST_ASSERT_EQUAL_HEX32(0U, data.valid);
     TEST_ASSERT_EQUAL_INT16(-550, data.rudder);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
 }
 
 #endif /* NMEA_USE_HEADING */
@@ -750,14 +750,14 @@ static void test_water(void)
     TEST_ASSERT_EQUAL_HEX32(NMEA_WATER_DISTANCE | NMEA_WATER_TRIP, take("VWVLW,2.8,N,0.5,N"));
     TEST_ASSERT_EQUAL_UINT32(5186U, data.water_distance);
     TEST_ASSERT_EQUAL_UINT32(926U, data.water_trip);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
 
     /* The most it takes: a million miles. */
     TEST_ASSERT_EQUAL_HEX32(NMEA_WATER_DISTANCE | NMEA_WATER_TRIP, take("VWVLW,1000000,N,,N"));
     TEST_ASSERT_EQUAL_UINT32(1852000000U, data.water_distance);
     TEST_ASSERT_EQUAL_HEX32(NMEA_WATER_SPEED | NMEA_WATER_DISTANCE, data.valid);
     TEST_ASSERT_EQUAL_HEX32(NMEA_WATER_TRIP, take("VWVLW,1000000.001,N,1.0,N"));
-    TEST_ASSERT_EQUAL_UINT32(1U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(1U, gps.data.errors);
 }
 
 #endif /* NMEA_USE_WATER */
@@ -790,14 +790,14 @@ static void test_wind(void)
     TEST_ASSERT_EQUAL_UINT32(6379U, data.wind_ground.speed);
     TEST_ASSERT_EQUAL_UINT16(27000U, data.wind_ground.angle);
     TEST_ASSERT_EQUAL_HEX32(NMEA_WIND_APPARENT | NMEA_WIND_TRUE | NMEA_WIND_GROUND, data.valid);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
 
     /* No such unit or none, no such reference, or an angle past the circle. */
     TEST_ASSERT_EQUAL_HEX32(0U, take("WIMWV,1,T,1.0,X,A"));
     TEST_ASSERT_EQUAL_HEX32(0U, take("WIMWV,1,T,1.0,,A"));
     TEST_ASSERT_EQUAL_HEX32(0U, take("WIMWV,1,X,1.0,M,A"));
     TEST_ASSERT_EQUAL_HEX32(0U, take("WIMWV,360.01,T,1.0,M,A"));
-    TEST_ASSERT_EQUAL_UINT32(4U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(4U, gps.data.errors);
     TEST_ASSERT_EQUAL_UINT32(12345U, data.wind_true.speed);
     TEST_ASSERT_EQUAL_UINT16(4700U, data.wind_true.angle);
 
@@ -809,7 +809,7 @@ static void test_wind(void)
     TEST_ASSERT_EQUAL_HEX32(NMEA_WIND_GROUND, take("WIMWD,,T,,M,1.0,N,,M"));
     TEST_ASSERT_EQUAL_HEX32(0U, data.valid);
     TEST_ASSERT_EQUAL_UINT32(6379U, data.wind_ground.speed);
-    TEST_ASSERT_EQUAL_UINT32(4U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(4U, gps.data.errors);
 }
 
 #endif /* NMEA_USE_WIND */
@@ -835,13 +835,13 @@ static void test_weather(void)
     TEST_ASSERT_EQUAL_HEX32(NMEA_PRESSURE | NMEA_HUMIDITY, data.valid);
     TEST_ASSERT_EQUAL_UINT32(98000U, data.pressure);
     TEST_ASSERT_EQUAL_UINT16(10000U, data.humidity);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
 
     TEST_ASSERT_EQUAL_HEX32(NMEA_AIR_TEMPERATURE | NMEA_DEW_POINT,
                             take("WIMDA,,I,-0.1,B,1.0,C,,,100.01,,2.0,C"));
     TEST_ASSERT_EQUAL_HEX32(NMEA_AIR_TEMPERATURE | NMEA_DEW_POINT,
                             take("WIMDA,,I,1.0x,B,1.0,C,,,-0.01,,2.0,C"));
-    TEST_ASSERT_EQUAL_UINT32(4U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(4U, gps.data.errors);
     TEST_ASSERT_EQUAL_UINT32(98000U, data.pressure);
     TEST_ASSERT_EQUAL_UINT16(10000U, data.humidity);
 }
@@ -883,7 +883,7 @@ static void test_route(void)
     TEST_ASSERT_EQUAL_HEX32(bits, data.valid);
     TEST_ASSERT_EQUAL_INT32(0, data.waypoint_speed);
     TEST_ASSERT_EQUAL_UINT32(1852U, data.waypoint_distance);
-    TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(0U, gps.data.errors);
 
     /* Each half by itself. */
     TEST_ASSERT_EQUAL_HEX32(NMEA_WAYPOINT, take("GPRMB,A,0.20,X,,,0100.00,S,00200.00,E,2.0,0,1.0,V"));
@@ -893,7 +893,7 @@ static void test_route(void)
     TEST_ASSERT_EQUAL_HEX32(NMEA_CROSS_TRACK, take("GPRMB,A,0.0,R,,,0100.00,S,00200.00,E,-1,0,1.0,V"));
     TEST_ASSERT_EQUAL_HEX32(NMEA_CROSS_TRACK, take("GPRMB,A,0.0,R,,,0100.00,S,00200.00,E,1,361,1.0,V"));
     TEST_ASSERT_EQUAL_HEX32(NMEA_CROSS_TRACK, take("GPRMB,A,0.0,R,,,0100.00,S,00200.00,E,1,0,--1.0,V"));
-    TEST_ASSERT_EQUAL_UINT32(5U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(5U, gps.data.errors);
     TEST_ASSERT_EQUAL_UINT32(3704U, data.waypoint_distance);
     TEST_ASSERT_EQUAL_INT32(0, data.cross_track);
 
@@ -903,7 +903,7 @@ static void test_route(void)
     TEST_ASSERT_EQUAL_HEX32(bits, take("GPRMB,V,0.66,L,003,004,4917.24,N,12309.57,W,001.3,052.5,000.5,V"));
     TEST_ASSERT_EQUAL_HEX32(0U, data.valid);
     TEST_ASSERT_EQUAL_INT32(0, data.cross_track);
-    TEST_ASSERT_EQUAL_UINT32(5U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(5U, gps.data.errors);
 }
 
 #endif /* NMEA_USE_ROUTE */
