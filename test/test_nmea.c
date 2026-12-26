@@ -510,15 +510,18 @@ static void test_a_rmc(void)
     TEST_ASSERT_EQUAL_UINT32(11524U, data.speed);
     TEST_ASSERT_EQUAL_UINT16(8440U, data.course);
 
-    /* The most it takes: 4000 knots, 2057777.8 mm/s. */
-    TEST_ASSERT_EQUAL_HEX32(RMC_BITS, take("GPRMC,123520,A,4807.038,N,01131.000,E,4000.000,0,230394,,"));
-    TEST_ASSERT_EQUAL_UINT32(2057778U, data.speed);
+    /* The most it takes: a million knots, 514444444.4 mm/s. */
+    TEST_ASSERT_EQUAL_HEX32(RMC_BITS,
+                            take("GPRMC,123520,A,4807.038,N,01131.000,E,1000000.000,0,230394,,"));
+    TEST_ASSERT_EQUAL_UINT32(514444444U, data.speed);
     TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
 
     TEST_ASSERT_EQUAL_HEX32(RMC_BITS & ~NMEA_SPEED,
-                            take("GPRMC,123520,A,4807.038,N,01131.000,E,4000.001,0,230394,,"));
-    TEST_ASSERT_EQUAL_UINT32(1U, gps.errors);
-    TEST_ASSERT_EQUAL_UINT32(2057778U, data.speed);
+                            take("GPRMC,123520,A,4807.038,N,01131.000,E,1000000.001,0,230394,,"));
+    TEST_ASSERT_EQUAL_HEX32(RMC_BITS & ~NMEA_SPEED,
+                            take("GPRMC,123520,A,4807.038,N,01131.000,E,-0.001,0,230394,,"));
+    TEST_ASSERT_EQUAL_UINT32(2U, gps.errors);
+    TEST_ASSERT_EQUAL_UINT32(514444444U, data.speed);
 
     /* A thousandth of a knot is half a mm/s, and rounds up, as does 0.45 knots,
        231.5 mm/s. */
@@ -821,8 +824,8 @@ static void test_what_is_not_read(void)
     TEST_ASSERT_EQUAL_UINT32(0U, gps.sentences);
     TEST_ASSERT_EQUAL_UINT32(0U, gps.errors);
 
-    TEST_ASSERT_EQUAL_HEX32(0U, take("GPGSV,1,1,01,01,40,083,46"));
-    TEST_ASSERT_EQUAL_HEX32(0U, take("GPVTG,054.7,T,034.4,M,005.5,N,010.2,K"));
+    TEST_ASSERT_EQUAL_HEX32(0U, take("YXXDR,C,21.5,C,AIRTEMP"));
+    TEST_ASSERT_EQUAL_HEX32(0U, take("GPTXT,01,01,02,ANTSTATUS=OK"));
     TEST_ASSERT_EQUAL_HEX32(0U, take("PGRME,15.0,M,45.0,M,25.0,M"));
     TEST_ASSERT_EQUAL_HEX32(0U, take("PUBX,00,123519,4807.038,N"));
     TEST_ASSERT_EQUAL_HEX32(0U, take("GPGGAX,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,,M,,"));
@@ -833,9 +836,9 @@ static void test_what_is_not_read(void)
 
     /* An address alone, nine characters with $ and the checksum, is a
        sentence. One letter less is not. */
-    TEST_ASSERT_EQUAL_HEX32(0U, take("GPZDA"));
+    TEST_ASSERT_EQUAL_HEX32(0U, take("GPXDR"));
     TEST_ASSERT_EQUAL_UINT32(7U, gps.sentences);
-    TEST_ASSERT_EQUAL_HEX32(0U, take("GPZD"));
+    TEST_ASSERT_EQUAL_HEX32(0U, take("GPXD"));
     TEST_ASSERT_EQUAL_UINT32(7U, gps.sentences);
     TEST_ASSERT_EQUAL_UINT32(1U, gps.errors);
 

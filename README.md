@@ -4,9 +4,9 @@
 [![Stars](https://img.shields.io/github/stars/nimaltd/nmea?style=social)](https://github.com/nimaltd/nmea)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE.md)
 
-An NMEA 0183 receiver for GPS modules, compasses and echo sounders, written in C for the STM32 HAL.
+An NMEA 0183 receiver for GPS modules, compasses, echo sounders, wind and weather instruments, written in C for the STM32 HAL.
 
-The UART's DMA takes every byte, and its idle line interrupt says how far it got. One call in your main loop reads the sentences that came and hands you the values: position, altitude, time, date, speed, course, heading, depth and water temperature. It works on any STM32 family, bare metal or with any RTOS.
+The UART's DMA takes every byte, and its idle line interrupt says how far it got. One call in your main loop reads the sentences that came and hands you the values: position, altitude, time, date, speed, course, satellites, heading, depth, water, wind, weather and the way to a waypoint. You choose which of them your project needs, and the rest takes no memory. It works on any STM32 family, bare metal or with any RTOS.
 
 ---
 
@@ -16,8 +16,10 @@ The UART's DMA takes every byte, and its idle line interrupt says how far it got
   notes how far it got, so it takes the same short time for 10 bytes or 500
 - The sentences are read in `nmea_read()`, in your loop or your thread, never
   in the interrupt
-- GGA, RMC, HDT, HDM, DPT and MTW, from any talker: GP, GN, GL, GA, HE, HC, SD,
-  YX and the rest
+- 24 sentences in eight groups, from any talker: GP, GN, GL, GA, HE, HC, SD, WI
+  and the rest
+- `nmea_config.h` turns each group on or off. One that is off takes no flash and
+  no RAM, and an update keeps your choice
 - Every checksum is checked. A sentence that fails is dropped whole, and a field
   that does not read drops that one value, never a wrong number
 - Whole numbers, no floating point: the position in 1e-7 degrees, about a
@@ -26,9 +28,10 @@ The UART's DMA takes every byte, and its idle line interrupt says how far it got
   A fix that is lost takes the position away, rather than leaving the last one
 - A circular DMA or a normal one. Noise on the line stops the HAL's reception,
   and `nmea_read()` starts it again
-- No configuration file, no `malloc`, and nothing to set for an RTOS
-- Small: 2.9 KB of flash on a Cortex-M0, the C library's string calls included,
-  and 188 bytes of RAM for each receiver, plus the memory you give its DMA
+- No `malloc`, and nothing to set for an RTOS
+- Small: 3.1 KB of flash on a Cortex-M0 and 172 bytes of RAM for a GPS alone,
+  3.9 KB and 208 bytes as it ships, and 5.6 KB with every group. The flash has
+  the C library's calls in it, and the memory you give the DMA comes on top
 - Unit tested on every commit, over a UART and a DMA of the tests' own that give
   the events the HAL gives, circular and not
 
@@ -37,11 +40,11 @@ The UART's DMA takes every byte, and its idle line interrupt says how far it got
 ## 📁 Layout
 
 ```
-src/    nmea.h, nmea.c, nmea_version.h
+src/    nmea.h, nmea.c, nmea_config.h, nmea_version.h
 test/   host unit tests, run on a PC
 ```
 
-Installed into a project, the code keeps its `src/` folder, with the README, changelog and licence files around it. There is no `test/`: the section below about the tests refers to this repository, not to an installed copy.
+Installed into a project, the code keeps its `src/` folder, with your `nmea_config.h` beside `nmea.h`, and the README, changelog and licence files around it. There is no `test/`: the section below about the tests refers to this repository, not to an installed copy.
 
 `nmea_version.h` is for code that needs to know the version: `#if NMEA_VERSION >= NMEA_VERSION_OF(3, 0, 0)`, or `NMEA_VERSION_STRING` to print it.
 
@@ -49,7 +52,7 @@ Installed into a project, the code keeps its `src/` folder, with the README, cha
 
 ## ⚙️ Installing it
 
-[libNIMA](https://github.com/nimaltd/libNIMA) copies the library into your project and adds it to your CMake, STM32CubeIDE, Keil, IAR or Makefile project for you. Your project file is backed up first.
+[libNIMA](https://github.com/nimaltd/libNIMA) copies the library into your project, `nmea_config.h` included, and adds it to your CMake, STM32CubeIDE, Keil, IAR or Makefile project for you. Your project file is backed up first.
 
 Get it once per machine from [its releases page](https://github.com/nimaltd/libNIMA/releases/latest): the installer for Windows, macOS or Linux, which puts the `libnima` command on your PATH as well.
 
@@ -71,7 +74,7 @@ Only the files the library needs are copied into your project, and the zip is le
 
 ### Updating, and pinning a version
 
-Run the same command again, and the code is replaced.
+Run the same command again. Every file is replaced, and your settings in `nmea_config.h` are kept: whatever is between `USER CODE BEGIN NMEA_CONFIGURATION` and `USER CODE END NMEA_CONFIGURATION`. Anything you changed outside those lines is set back, so keep your settings between them.
 
 By default you get the newest code on `main`. To hold a project on one version, add `--ref` with a commit:
 
@@ -81,7 +84,7 @@ libnima nimaltd/nmea --ref 27344aa
 
 ### Or copy the files in by hand
 
-1. Copy `src/nmea.h` and `src/nmea_version.h` into your project's `Core/Inc`
+1. Copy `src/nmea.h`, `src/nmea_config.h` and `src/nmea_version.h` into your project's `Core/Inc`
 2. Copy `src/nmea.c` into your project's `Core/Src`
 
 ### Or add the whole repository to a CMake build
@@ -115,6 +118,8 @@ In CubeMX:
 1. The UART: **Mode Asynchronous**, the module's baud rate, **8 Bits**, **None** parity, **1** stop bit
 2. **DMA Settings**, **Add**, the UART's **RX**: **Mode Circular**. Normal works too
 3. **NVIC Settings**: tick the UART's **global interrupt**. The idle line event comes through it
+
+On an F7 or H7 with the data cache on, the DMA and the CPU can see different copies of the memory. Keep the memory you give `nmea_init()` where the cache does not reach, or turn the cache off. On an H7, DMA1 and DMA2 cannot reach the DTCM RAM at `0x20000000`, so keep it in AXI SRAM at `0x24000000` or higher.
 
 ---
 
@@ -178,21 +183,64 @@ The DMA writes into the memory round and round, and `nmea_read()` must come befo
 
 Call `nmea_read()` at least twice as often as that, or give it more memory. A late call loses sentences, never values: the bytes written over break a checksum, the sentence is dropped, and `errors` counts it. A count that keeps rising is the sign.
 
+### What to read
+
+`nmea_config.h` has a setting for each group of sentences, between its USER CODE markers. Set those your project needs to 1 and the rest to 0:
+
+| Setting | As it ships | Sentences | Flash | RAM |
+|---|---|---|---|---|
+| `NMEA_USE_GNSS` | 1 | GGA, GNS, RMC, GLL, VTG, ZDA | 1310 | 36 |
+| `NMEA_USE_ACCURACY` | 0 | GSA, GST | 270 | 16 |
+| `NMEA_USE_SATELLITES` | 0 | GSV | 580 | 4, and 10 for each satellite |
+| `NMEA_USE_HEADING` | 1 | HDT, THS, HDM, HDG, ROT, RSA | 500 | 12 |
+| `NMEA_USE_WATER` | 1 | DPT, DBT, MTW, VHW, VLW | 320 | 24 |
+| `NMEA_USE_WIND` | 0 | MWV, MWD | 360 | 24 |
+| `NMEA_USE_WEATHER` | 0 | MDA | 140 | 12 |
+| `NMEA_USE_ROUTE` | 0 | RMB | 380 | 24 |
+
+The flash is in bytes, on a Cortex-M0: what the group adds to the ones that ship. The RAM is in bytes for each `nmea_t`, and all but the satellites' again for each `nmea_data_t` of yours.
+
+A group that is off is not compiled at all. Its members are not in `nmea_data_t` and its bits are not defined, so code that still uses one stops the build and names it. Nothing reads as 0 without a word.
+
 ### The values
 
 | Member | Unit | Bit | From |
 |---|---|---|---|
-| `hour`, `minute`, `second`, `millisecond` | UTC | `NMEA_TIME` | GGA, RMC |
-| `day`, `month`, `year` | UTC, 1980 to 2079 | `NMEA_DATE` | RMC |
-| `latitude`, `longitude` | 1e-7 degrees, north and east positive | `NMEA_POSITION` | GGA, RMC |
-| `altitude` | mm above mean sea level | `NMEA_ALTITUDE` | GGA |
-| `fix`, `satellites`, `hdop` | 0 none, 1 GPS, 2 DGPS, 4 RTK, 5 RTK float; count; hundredths | `NMEA_FIX` | GGA |
-| `speed` | mm/s over ground | `NMEA_SPEED` | RMC |
-| `course` | hundredths of a degree from true north | `NMEA_COURSE` | RMC |
-| `heading_true` | hundredths of a degree | `NMEA_HEADING_TRUE` | HDT |
-| `heading_magnetic` | hundredths of a degree | `NMEA_HEADING_MAGNETIC` | HDM |
-| `depth`, `depth_offset` | mm below the transducer; mm, + to the waterline, - to the keel | `NMEA_DEPTH` | DPT |
+| **GNSS** | | | |
+| `hour`, `minute`, `second`, `millisecond` | UTC | `NMEA_TIME` | GGA, GNS, RMC, GLL, ZDA |
+| `day`, `month`, `year` | UTC, 1980 to 2079 | `NMEA_DATE` | RMC, ZDA |
+| `latitude`, `longitude` | 1e-7 degrees, north and east positive | `NMEA_POSITION` | GGA, GNS, RMC, GLL |
+| `altitude` | mm above mean sea level | `NMEA_ALTITUDE` | GGA, GNS |
+| `fix`, `satellites`, `hdop` | 0 none, 1 GPS, 2 DGPS, 4 RTK, 5 RTK float; count; hundredths | `NMEA_FIX` | GGA, GNS |
+| `speed` | mm/s over ground | `NMEA_SPEED` | RMC, VTG |
+| `course` | hundredths of a degree from true north | `NMEA_COURSE` | RMC, VTG |
+| **Accuracy** | | | |
+| `fix_type`, `pdop`, `vdop` | 1 none, 2 is 2D, 3 is 3D; hundredths | `NMEA_DOP` | GSA |
+| `latitude_error`, `longitude_error`, `altitude_error` | mm, one standard deviation | `NMEA_ACCURACY` | GST |
+| **Heading** | | | |
+| `heading_true` | hundredths of a degree | `NMEA_HEADING_TRUE` | HDT, THS |
+| `heading_magnetic` | hundredths of a degree, with HDG's deviation in it | `NMEA_HEADING_MAGNETIC` | HDM, HDG |
+| `variation` | hundredths of a degree, east positive: add it to the magnetic heading for the true one | `NMEA_VARIATION` | HDG |
+| `turn` | hundredths of a degree a minute, + to starboard | `NMEA_TURN` | ROT |
+| `rudder` | hundredths of a degree, + turns to starboard | `NMEA_RUDDER` | RSA |
+| **Water** | | | |
+| `depth`, `depth_offset` | mm below the transducer; mm, + to the waterline, - to the keel | `NMEA_DEPTH` | DPT, and DBT with no offset |
 | `water_temperature` | hundredths of a degree Celsius | `NMEA_WATER_TEMPERATURE` | MTW |
+| `water_speed` | mm/s through the water | `NMEA_WATER_SPEED` | VHW |
+| `water_distance`, `water_trip` | m through the water, over all and since the log's reset | `NMEA_WATER_DISTANCE`, `NMEA_WATER_TRIP` | VLW |
+| **Wind** | | | |
+| `wind_apparent` | `speed` in mm/s, `angle` in hundredths of a degree from the bow, as felt on board | `NMEA_WIND_APPARENT` | MWV |
+| `wind_true` | the same, less the boat's own speed | `NMEA_WIND_TRUE` | MWV |
+| `wind_ground` | the same, from true north: where it blows from | `NMEA_WIND_GROUND` | MWD |
+| **Weather** | | | |
+| `pressure` | Pa | `NMEA_PRESSURE` | MDA |
+| `air_temperature`, `dew_point` | hundredths of a degree Celsius | `NMEA_AIR_TEMPERATURE`, `NMEA_DEW_POINT` | MDA |
+| `humidity` | hundredths of a percent | `NMEA_HUMIDITY` | MDA |
+| **Route** | | | |
+| `cross_track` | m off the route, + steer right, - steer left | `NMEA_CROSS_TRACK` | RMB |
+| `waypoint_latitude`, `waypoint_longitude`, `waypoint_distance`, `waypoint_bearing`, `waypoint_speed`, `waypoint_arrived` | 1e-7 degrees; m; hundredths of a degree; mm/s towards it; `true` inside its circle | `NMEA_WAYPOINT` | RMB |
+
+Where two sentences bring the same value, the last one to come counts.
 
 To print a position without floating point:
 
@@ -203,6 +251,26 @@ printf("%s%ld.%07ld\n", (lat < 0) ? "-" : "", labs(lat) / 10000000, labs(lat) % 
 ```
 
 `speed * 36 / 10000` is km/h, and `speed * 900 / 463000` is knots.
+
+### The satellites in view
+
+With `NMEA_USE_SATELLITES` at 1, the satellites are in the handle, not in `nmea_data_t`, so that no call copies them. `NMEA_SATELLITES` says a whole set of a system has come:
+
+```c
+if ((nmea_read(&gps, &fix) & NMEA_SATELLITES) != 0U)
+{
+    for (i = 0U; i < gps.in_view; i++)
+    {
+        /* system is P for GPS, L for GLONASS, A for Galileo, B for BeiDou. */
+        show_satellite(gps.view[i].system, gps.view[i].id, gps.view[i].elevation,
+                       gps.view[i].azimuth, gps.view[i].snr);
+    }
+}
+```
+
+`snr` is in dB, and 0 is a satellite the receiver does not hear. A receiver of two bands sends each satellite once for each, and `signal` has the band's number. Read `gps.view` from the thread that calls `nmea_read()`.
+
+`NMEA_SATELLITES_MAX` in `nmea_config.h` is how many are kept, 32 as it ships, at 10 bytes each. Those past it are left out.
 
 ### Several receivers
 
@@ -276,7 +344,7 @@ A `NULL` pointer is a bug in the calling code, so it is not returned as an error
 
 ## 🧪 Running the tests
 
-The tests run on your PC, not on hardware. The HAL is replaced by a fake UART and DMA that write each byte into the memory and give the events the HAL gives: half way, at the end, and when the line goes idle. A DMA that is not circular stops where the HAL stops it, and an error on the line stops it too. The standard's own example sentences are read, every minute of a degree to its fifth place is checked against the equation in floating point, and every way a field or a checksum can be wrong is tried. You need cmake and any C compiler, nothing else: [Unity](https://github.com/ThrowTheSwitch/Unity) is vendored into `test/unity/`, so there is nothing to install.
+The tests run on your PC, not on hardware. The HAL is replaced by a fake UART and DMA that write each byte into the memory and give the events the HAL gives: half way, at the end, and when the line goes idle. A DMA that is not circular stops where the HAL stops it, and an error on the line stops it too. The standard's own example sentences are read, every minute of a degree to its fifth place is checked against the equation in floating point, and every way a field or a checksum can be wrong is tried. They are built as `nmea_config.h` ships, with every group on, and with each group alone. You need cmake and any C compiler, nothing else: [Unity](https://github.com/ThrowTheSwitch/Unity) is vendored into `test/unity/`, so there is nothing to install.
 
 One command does everything:
 
@@ -317,7 +385,7 @@ Version 2 took the UART by LL with an interrupt for every byte. Version 3 takes 
 | `nmea_gnss_course_deg()` | `fix.course`, in hundredths of a degree |
 | `nmea_compass_true_course_deg()`, `nmea_compass_mag_course_deg()` | `fix.heading_true`, `fix.heading_magnetic` |
 | `nmea_sounder_depth_m()`, `nmea_sounder_depth_offset_m()`, `nmea_sounder_temp_c()` | `fix.depth`, `fix.depth_offset`, `fix.water_temperature` |
-| `_NMEA_USE_FREERTOS` in `nmea_config.h` | Nothing to set |
+| `_NMEA_USE_FREERTOS` in `nmea_config.h` | Nothing to set. `nmea_config.h` now has what to read |
 
 Two faults of version 2 may have shaped your code. An empty field moved every field after it one place, so a GGA sent with no fix gave values in the wrong members. And a value once marked valid stayed valid, so a GPS that lost its fix kept reporting its last position. The [changelog](CHANGELOG.md) lists all that is fixed.
 
@@ -335,7 +403,9 @@ Two faults of version 2 may have shaped your code. An empty field moved every fi
 
 **`NMEA_POSITION` comes, but never in `valid`.** The GPS has no fix yet. Outdoors with a view of the sky, a module's first fix takes from 30 seconds to a few minutes. `fix.satellites` says how many it uses.
 
-**A sentence nmea does not read, such as GSV or VTG.** It is counted in `sentences` and passed by. To have fewer bytes to read, turn them off in the module's settings.
+**`has no member named 'wind_true'`, or `'NMEA_WIND_TRUE' undeclared`.** Its group is off. Set it to 1 in `nmea_config.h`: [What to read](#what-to-read) says which one it is.
+
+**A sentence nmea does not read, or whose group is off.** It is counted in `sentences` and passed by. To have fewer bytes come, turn it off in the module's settings. XDR is not read, because what its numbers mean is each maker's own, and neither are sentences that start with `$P`, which are the makers' own as well.
 
 ---
 

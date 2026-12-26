@@ -7,7 +7,7 @@
 name: nmea
 version: 3.0.0
 version_header: src/nmea_version.h
-description: NMEA 0183 receiver for GPS, compass and echo sounder, on any UART by DMA and the idle line interrupt, on the STM32 HAL
+description: NMEA 0183 receiver for GPS, compass, echo sounder, wind and weather, on any UART by DMA and the idle line interrupt, on the STM32 HAL
 repository: https://github.com/nimaltd/nmea
 license: Apache-2.0
 
@@ -47,9 +47,9 @@ stm32:
 # Every file keeps the path it has here, so src/ lands in the user's project
 # just as it sits.
 
-# There is no configuration file: nmea has no settings.
 headers:
   - src/nmea.h
+  - src/nmea_config.h     # replaced on install, its USER CODE section kept
 sources:
   - src/nmea.c
 

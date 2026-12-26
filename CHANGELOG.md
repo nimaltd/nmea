@@ -24,8 +24,9 @@ under "Coming from version 2".
   hundredths.
 - **The memory is yours**, given to `nmea_init()`, in place of `malloc`.
 - The time has its milliseconds, and the year all four digits.
-- `nmea_config.h` is gone. There was one setting, for FreeRTOS, and nothing
-  needs it now.
+- **`nmea_config.h` says what to read.** Eight settings, one for each group of
+  sentences. A group that is off takes no flash and no RAM. The FreeRTOS setting
+  is gone, since nothing needs it.
 - The licence is Apache 2.0.
 
 ### Fixed
@@ -47,4 +48,10 @@ under "Coming from version 2".
 - `sentences` and `errors`, which count the sentences read, and those dropped
   for a bad checksum, a cut, or a value that does not read.
 - Talkers other than GP: GN, GL, GA, HE, HC, SD, YX and any other.
+- GNS, GLL, VTG and ZDA for the position, the time, the date and the speed.
+- GSA and GST: the kind of fix, its PDOP and VDOP, and how far off it may be.
+- GSV: every satellite in view, of every system and band.
+- THS, HDG, ROT and RSA: the variation, the rate of turn and the rudder.
+- DBT, VHW and VLW: the speed through the water and the distance.
+- MWV and MWD, the wind. MDA, the air. RMB, the way to a waypoint.
 - Host unit tests, run on every commit.
